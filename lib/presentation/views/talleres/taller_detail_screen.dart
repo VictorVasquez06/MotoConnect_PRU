@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../data/models/taller_model.dart';
-import '../../viewmodels/talleres/talleres_viewmodel.dart';
+import '../../blocs/talleres/talleres_bloc.dart';
 
 class TallerDetailScreen extends StatefulWidget {
   final String tallerId;
@@ -17,20 +17,20 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TalleresViewModel>().loadTallerDetail(widget.tallerId);
+      context.read<TalleresBloc>().add(TallerDetailLoadRequested(widget.tallerId));
     });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Consumer<TalleresViewModel>(
-        builder: (context, viewModel, child) {
-          if (viewModel.isLoading) {
+      body: BlocBuilder<TalleresBloc, TalleresState>(
+        builder: (context, state) {
+          if (state.status == TalleresStatus.loading) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final taller = viewModel.selectedTaller;
+          final taller = state.selectedTaller;
           if (taller == null) {
             return const Center(child: Text('Taller no encontrado'));
           }
@@ -465,9 +465,9 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
   }
 
   Widget _buildBottomActions() {
-    return Consumer<TalleresViewModel>(
-      builder: (context, viewModel, child) {
-        final taller = viewModel.selectedTaller;
+    return BlocBuilder<TalleresBloc, TalleresState>(
+      builder: (context, state) {
+        final taller = state.selectedTaller;
         if (taller == null) return const SizedBox.shrink();
 
         return Container(
@@ -555,7 +555,7 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
     showDialog(
       context: context,
       builder:
-          (context) => AlertDialog(
+          (dialogContext) => AlertDialog(
             title: const Text('Agendar cita'),
             content: const Text(
               'Esta función estará disponible próximamente. '
@@ -563,14 +563,14 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('CERRAR'),
               ),
               ElevatedButton(
                 onPressed: () {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                   final taller =
-                      context.read<TalleresViewModel>().selectedTaller;
+                      context.read<TalleresBloc>().state.selectedTaller;
                   if (taller?.phone != null) {
                     _makePhoneCall(taller!.phone!);
                   }

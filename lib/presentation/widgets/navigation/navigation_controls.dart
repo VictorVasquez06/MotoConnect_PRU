@@ -6,30 +6,30 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/navigation/navigation_viewmodel.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/routes/navigation/navigation_bloc.dart';
 
 class NavigationControls extends StatelessWidget {
   const NavigationControls({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<NavigationViewModel>(
-      builder: (context, vm, _) {
+    return BlocBuilder<NavigationBloc, NavigationState>(
+      builder: (context, state) {
         return Positioned(
           right: 16,
           top: MediaQuery.of(context).padding.top + 120,
           child: _buildControlButton(
-            icon: vm.isPaused ? Icons.play_arrow : Icons.pause,
-            color: vm.isPaused ? Colors.green : Colors.orange,
+            icon: state.isPaused ? Icons.play_arrow : Icons.pause,
+            color: state.isPaused ? Colors.green : Colors.orange,
             onPressed: () {
-              if (vm.isPaused) {
-                vm.resumeNavigation();
+              if (state.isPaused) {
+                context.read<NavigationBloc>().add(const NavigationResumeRequested());
               } else {
-                vm.pauseNavigation();
+                context.read<NavigationBloc>().add(const NavigationPauseRequested());
               }
             },
-            tooltip: vm.isPaused ? 'Reanudar' : 'Pausar',
+            tooltip: state.isPaused ? 'Reanudar' : 'Pausar',
           ),
         );
       },

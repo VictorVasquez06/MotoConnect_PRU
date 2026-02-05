@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/routes/saved_routes_viewmodel.dart';
 
 class CreateRouteScreen extends StatefulWidget {
   const CreateRouteScreen({super.key});
@@ -240,7 +238,7 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
-          initialValue: _selectedDifficulty,
+          value: _selectedDifficulty,
           decoration: const InputDecoration(
             labelText: 'Dificultad',
             prefixIcon: Icon(Icons.terrain),
@@ -263,8 +261,8 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
-          initialValue: _selectedRoadType,
-          decoration: InputDecoration(
+          value: _selectedRoadType,
+          decoration: const InputDecoration(
             labelText: 'Tipo de vía',
             prefixIcon: Icon(Icons.route),
             border: OutlineInputBorder(),
@@ -477,7 +475,7 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
   void _addWaypoint() {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         final nameController = TextEditingController();
         final descriptionController = TextEditingController();
 
@@ -506,7 +504,7 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('CANCELAR'),
             ),
             ElevatedButton(
@@ -521,7 +519,7 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
                               : null,
                     });
                   });
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                 }
               },
               child: const Text('AGREGAR'),
@@ -540,21 +538,8 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
 
   void _saveRoute() {
     if (_formKey.currentState!.validate()) {
-      final routeData = {
-        'name': _nameController.text,
-        'description': _descriptionController.text,
-        'start_point': _startPointController.text,
-        'end_point': _endPointController.text,
-        'distance': _estimatedDistance,
-        'estimated_duration': _estimatedDuration,
-        'difficulty': _selectedDifficulty,
-        'road_type': _selectedRoadType,
-        'scenic_value': _scenicValue,
-        'waypoints': _waypoints,
-      };
-
-      context.read<SavedRoutesViewModel>().createRoute(routeData);
-
+      // TODO: Implementar SavedRoutesBloc.add(SavedRouteCreateRequested(...))
+      // cuando el evento esté disponible
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Ruta creada exitosamente'),

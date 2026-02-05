@@ -6,8 +6,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/navigation/navigation_viewmodel.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/routes/navigation/navigation_bloc.dart';
 
 class NavigationPanel extends StatelessWidget {
   final Future<void> Function()? onCenterLocation;
@@ -19,26 +19,26 @@ class NavigationPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<NavigationViewModel>(
-      builder: (context, vm, _) {
-        if (vm.currentStep == null) {
+    return BlocBuilder<NavigationBloc, NavigationState>(
+      builder: (context, state) {
+        if (state.currentStep == null) {
           return const SizedBox.shrink();
         }
 
         return Stack(
           children: [
             // Panel superior compacto con instrucciones
-            _buildTopPanel(context, vm),
+            _buildTopPanel(context, state),
 
             // Panel inferior con tiempo y distancia
-            _buildBottomPanel(context, vm),
+            _buildBottomPanel(context, state),
           ],
         );
       },
     );
   }
 
-  Widget _buildTopPanel(BuildContext context, NavigationViewModel vm) {
+  Widget _buildTopPanel(BuildContext context, NavigationState state) {
     return Positioned(
       top: MediaQuery.of(context).padding.top + 16,
       left: 16,
@@ -59,7 +59,7 @@ class NavigationPanel extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    vm.currentStep!.maneuverIcon,
+                    state.currentStep!.maneuverIcon,
                     size: 32,
                     color: Colors.white,
                   ),
@@ -69,7 +69,7 @@ class NavigationPanel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          vm.currentStep!.instruction,
+                          state.currentStep!.instruction,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -85,19 +85,19 @@ class NavigationPanel extends StatelessWidget {
               ),
 
               // Siguiente paso
-              if (vm.nextStep != null) ...[
+              if (state.nextStep != null) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Icon(
-                      vm.nextStep!.maneuverIcon,
+                      state.nextStep!.maneuverIcon,
                       size: 20,
                       color: Colors.white70,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Luego ${vm.nextStep!.instruction}',
+                        'Luego ${state.nextStep!.instruction}',
                         style: const TextStyle(
                           fontSize: 12,
                           color: Colors.white70,
@@ -116,104 +116,93 @@ class NavigationPanel extends StatelessWidget {
     );
   }
 
-  Widget _buildBottomPanel(BuildContext context, NavigationViewModel vm) {
+  Widget _buildBottomPanel(BuildContext context, NavigationState state) {
+    final session = state.currentSession;
+    if (session == null) return const SizedBox.shrink();
+
     return Positioned(
       bottom: 0,
       left: 0,
       right: 0,
       child: Container(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: MediaQuery.of(context).padding.bottom + 16,
+        ),
         decoration: BoxDecoration(
-          color: Colors.black87,
+          color: Colors.white,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 10,
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 8,
               offset: const Offset(0, -2),
             ),
           ],
         ),
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 12,
-          bottom: MediaQuery.of(context).padding.bottom + 12,
-        ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            // Botón cerrar/cancelar
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white, size: 28),
-              onPressed: () => _showEndNavigationDialog(context, vm),
-              tooltip: 'Cancelar navegación',
+            // Tiempo restante
+            _buildInfoItem(
+              icon: Icons.access_time,
+              value: session.remainingDurationText,
+              label: 'Tiempo',
             ),
 
-            // Información central: tiempo y distancia
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Tiempo estimado (grande)
-                  Text(
-                    vm.currentSession?.remainingDurationText ?? '--',
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.greenAccent,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  // Distancia y hora de llegada
-                  Text(
-                    '${vm.currentSession?.remainingDistanceText ?? '--'} • ${vm.etaFormatted ?? '--:--'}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
+            // Distancia restante
+            _buildInfoItem(
+              icon: Icons.straighten,
+              value: session.remainingDistanceText,
+              label: 'Distancia',
+            ),
+
+            // Hora de llegada
+            _buildInfoItem(
+              icon: Icons.flag,
+              value: state.etaFormatted ?? '--:--',
+              label: 'Llegada',
+            ),
+
+            // Botón centrar ubicación
+            if (onCenterLocation != null)
+              IconButton(
+                icon: const Icon(Icons.my_location),
+                onPressed: onCenterLocation,
+                tooltip: 'Centrar en mi ubicación',
               ),
-            ),
-
-            // Botón centrar
-            IconButton(
-              icon: const Icon(Icons.my_location, color: Colors.white, size: 28),
-              onPressed: onCenterLocation,
-              tooltip: 'Centrar en mi ubicación',
-            ),
           ],
         ),
       ),
     );
   }
 
-  void _showEndNavigationDialog(
-    BuildContext context,
-    NavigationViewModel vm,
-  ) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancelar Navegación'),
-        content: const Text('¿Deseas cancelar la navegación?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('NO'),
+  Widget _buildInfoItem({
+    required IconData icon,
+    required String value,
+    required String label,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 24, color: Colors.teal[700]),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
           ),
-          ElevatedButton(
-            onPressed: () async {
-              await vm.endNavigation(completed: false);
-              if (context.mounted) {
-                Navigator.pop(context); // Cerrar diálogo
-                Navigator.pop(context); // Volver a pantalla anterior
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('SÍ, CANCELAR'),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey[600],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

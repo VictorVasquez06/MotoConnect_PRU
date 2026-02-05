@@ -23,6 +23,8 @@ import '../models/miembro_grupo_model.dart';
 import '../models/sesion_ruta_activa_model.dart';
 import '../models/ubicacion_tiempo_real_model.dart';
 import '../models/participante_sesion_model.dart';
+import '../models/solicitud_grupo_model.dart';
+import '../models/usuario_bloqueado_grupo_model.dart';
 
 class GrupoRepository {
   // ========================================
@@ -1117,6 +1119,526 @@ class GrupoRepository {
       return (response as List).isNotEmpty;
     } catch (e) {
       return false;
+    }
+  }
+
+  // ========================================
+  // MÉTODOS DE GESTIÓN DE MIEMBROS (BLOQUEOS)
+  // ========================================
+
+  /// Verifica si un usuario está bloqueado en un grupo
+  ///
+  /// [grupoId] - ID del grupo
+  /// [usuarioId] - ID del usuario (opcional, usa el actual si no se especifica)
+  ///
+  /// Retorna:
+  /// - true si el usuario está bloqueado
+  Future<bool> estaUsuarioBloqueado(String grupoId, [String? usuarioId]) async {
+    try {
+      final userId = usuarioId ?? _supabase.auth.currentUser?.id;
+      if (userId == null) return false;
+
+      final response = await _supabase
+          .from('usuarios_bloqueados_grupo')
+          .select('id')
+          .eq('grupo_id', grupoId)
+          .eq('usuario_id', userId)
+          .maybeSingle();
+
+      return response != null;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Bloquea a un usuario en un grupo (uso interno)
+  Future<void> _bloquearUsuario({
+    required String grupoId,
+    required String usuarioId,
+    required MotivoBloqueo motivo,
+    String? bloqueadoPor,
+  }) async {
+    try {
+      await _supabase.from('usuarios_bloqueados_grupo').insert({
+        'grupo_id': grupoId,
+        'usuario_id': usuarioId,
+        'bloqueado_por': bloqueadoPor,
+        'motivo': motivo.toStringValue(),
+      });
+
+      debugPrint('✅ Usuario bloqueado: $usuarioId en grupo $grupoId (motivo: ${motivo.name})');
+    } catch (e) {
+      debugPrint('❌ Error al bloquear usuario: $e');
+      throw Exception('Error al bloquear usuario: ${e.toString()}');
+    }
+  }
+
+  /// Expulsa a un miembro del grupo (solo admins)
+  ///
+  /// [grupoId] - ID del grupo
+  /// [usuarioId] - ID del usuario a expulsar
+  ///
+  /// El usuario expulsado no podrá reingresar directamente
+  Future<void> expulsarMiembro(String grupoId, String usuarioId) async {
+    try {
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null) {
+        throw Exception('Usuario no autenticado');
+      }
+
+      // Verificar que el usuario actual es admin
+      final esAdmin = await esAdminDeGrupo(grupoId);
+      if (!esAdmin) {
+        throw Exception('No tienes permisos para expulsar miembros');
+      }
+
+      // Eliminar de miembros_grupo
+      await _supabase
+          .from('miembros_grupo')
+          .delete()
+          .eq('grupo_id', grupoId)
+          .eq('usuario_id', usuarioId);
+
+      // Agregar a usuarios_bloqueados_grupo
+      await _bloquearUsuario(
+        grupoId: grupoId,
+        usuarioId: usuarioId,
+        motivo: MotivoBloqueo.expulsado,
+        bloqueadoPor: currentUserId,
+      );
+
+      debugPrint('✅ Miembro expulsado: $usuarioId del grupo $grupoId');
+    } catch (e) {
+      debugPrint('❌ Error al expulsar miembro: $e');
+      throw Exception('Error al expulsar miembro: ${e.toString()}');
+    }
+  }
+
+  /// Salir de un grupo con bloqueo (no permite reingreso directo)
+  ///
+  /// [grupoId] - ID del grupo
+  ///
+  /// El usuario que abandona queda bloqueado y deberá solicitar reingreso
+  Future<void> salirDeGrupoConBloqueo(String grupoId) async {
+    try {
+      final userId = _supabase.auth.currentUser?.id;
+      if (userId == null) {
+        throw Exception('Usuario no autenticado');
+      }
+
+      // Verificar que no es el único admin
+      final miembros = await obtenerMiembrosGrupo(grupoId);
+      final admins = miembros.where((m) => m.esAdmin).toList();
+      final esAdmin = admins.any((a) => a.usuarioId == userId);
+
+      if (esAdmin && admins.length == 1) {
+        throw Exception(
+          'No puedes salir del grupo siendo el único administrador. '
+          'Asigna otro admin primero o elimina el grupo.',
+        );
+      }
+
+      // Eliminar de miembros_grupo
+      await _supabase
+          .from('miembros_grupo')
+          .delete()
+          .eq('grupo_id', grupoId)
+          .eq('usuario_id', userId);
+
+      // Agregar a usuarios_bloqueados_grupo con motivo abandono
+      await _bloquearUsuario(
+        grupoId: grupoId,
+        usuarioId: userId,
+        motivo: MotivoBloqueo.abandono,
+        bloqueadoPor: userId, // Auto-bloqueo
+      );
+
+      debugPrint('✅ Usuario salió del grupo con bloqueo: $grupoId');
+    } catch (e) {
+      debugPrint('❌ Error al salir del grupo: $e');
+      throw Exception('Error al salir del grupo: ${e.toString()}');
+    }
+  }
+
+  /// Desbloquea a un usuario de un grupo (solo admins)
+  ///
+  /// [grupoId] - ID del grupo
+  /// [usuarioId] - ID del usuario a desbloquear
+  Future<void> desbloquearUsuario(String grupoId, String usuarioId) async {
+    try {
+      final esAdmin = await esAdminDeGrupo(grupoId);
+      if (!esAdmin) {
+        throw Exception('No tienes permisos para desbloquear usuarios');
+      }
+
+      await _supabase
+          .from('usuarios_bloqueados_grupo')
+          .delete()
+          .eq('grupo_id', grupoId)
+          .eq('usuario_id', usuarioId);
+
+      debugPrint('✅ Usuario desbloqueado: $usuarioId en grupo $grupoId');
+    } catch (e) {
+      debugPrint('❌ Error al desbloquear usuario: $e');
+      throw Exception('Error al desbloquear usuario: ${e.toString()}');
+    }
+  }
+
+  // ========================================
+  // MÉTODOS DE SOLICITUDES DE GRUPO
+  // ========================================
+
+  /// Solicita unirse a un grupo mediante código
+  ///
+  /// [codigo] - Código de invitación
+  ///
+  /// Retorna:
+  /// - SolicitudGrupoModel de la solicitud creada
+  ///
+  /// En lugar de unirse directamente, crea una solicitud pendiente
+  Future<SolicitudGrupoModel> solicitarUnirseAGrupo(String codigo) async {
+    try {
+      final userId = _supabase.auth.currentUser?.id;
+      if (userId == null) {
+        throw Exception('Usuario no autenticado');
+      }
+
+      // Buscar el grupo por código
+      final grupo = await buscarGrupoPorCodigo(codigo);
+      if (grupo == null) {
+        throw Exception('Código de invitación inválido');
+      }
+
+      // Verificar si ya es miembro
+      final yaMiembro = await esMiembroDeGrupo(grupo.id);
+      if (yaMiembro) {
+        throw Exception('Ya eres miembro de este grupo');
+      }
+
+      // Verificar si ya tiene una solicitud (cualquier estado)
+      final solicitudExistente = await _supabase
+          .from('solicitudes_grupo')
+          .select()
+          .eq('grupo_id', grupo.id)
+          .eq('usuario_id', userId)
+          .maybeSingle();
+
+      // Verificar si estaba bloqueado (para marcar fueBloqueadoAntes)
+      final estabaBloqueado = await estaUsuarioBloqueado(grupo.id, userId);
+
+      Map<String, dynamic> response;
+
+      if (solicitudExistente != null) {
+        // Ya existe una solicitud
+        final estadoActual = solicitudExistente['estado'] as String;
+
+        if (estadoActual == 'pendiente') {
+          throw Exception('Ya tienes una solicitud pendiente para este grupo');
+        }
+
+        // Si fue aprobada o rechazada, actualizarla a pendiente nuevamente
+        response = await _supabase
+            .from('solicitudes_grupo')
+            .update({
+              'estado': 'pendiente',
+              'fecha_solicitud': DateTime.now().toIso8601String(),
+              'fecha_resolucion': null,
+              'resuelto_por': null,
+              'fue_bloqueado_antes': estabaBloqueado,
+            })
+            .eq('id', solicitudExistente['id'])
+            .select()
+            .single();
+
+        debugPrint('✅ Solicitud reactivada para grupo: ${grupo.nombre}');
+      } else {
+        // Crear nueva solicitud
+        response = await _supabase.from('solicitudes_grupo').insert({
+          'grupo_id': grupo.id,
+          'usuario_id': userId,
+          'estado': 'pendiente',
+          'fue_bloqueado_antes': estabaBloqueado,
+        }).select().single();
+
+        debugPrint('✅ Solicitud creada para grupo: ${grupo.nombre}');
+      }
+
+      return SolicitudGrupoModel.fromJson(response);
+    } catch (e) {
+      debugPrint('❌ Error al solicitar unirse: $e');
+      throw Exception('Error al solicitar unirse: ${e.toString()}');
+    }
+  }
+
+  /// Obtiene las solicitudes pendientes de un grupo
+  ///
+  /// [grupoId] - ID del grupo
+  Future<List<SolicitudGrupoModel>> obtenerSolicitudesPendientesGrupo(
+    String grupoId,
+  ) async {
+    try {
+      final response = await _supabase
+          .from('vista_solicitudes_grupo')
+          .select()
+          .eq('grupo_id', grupoId)
+          .eq('estado', 'pendiente')
+          .order('fecha_solicitud');
+
+      return (response as List)
+          .map((json) => SolicitudGrupoModel.fromJson(json))
+          .toList();
+    } catch (e) {
+      // Si la vista no existe, usar query manual
+      try {
+        return await _obtenerSolicitudesPendientesManual(grupoId);
+      } catch (e2) {
+        debugPrint('❌ Error al obtener solicitudes: $e2');
+        return [];
+      }
+    }
+  }
+
+  /// Método auxiliar cuando la vista no está disponible
+  Future<List<SolicitudGrupoModel>> _obtenerSolicitudesPendientesManual(
+    String grupoId,
+  ) async {
+    final solicitudesData = await _supabase
+        .from('solicitudes_grupo')
+        .select()
+        .eq('grupo_id', grupoId)
+        .eq('estado', 'pendiente')
+        .order('fecha_solicitud');
+
+    if ((solicitudesData as List).isEmpty) {
+      return [];
+    }
+
+    // Obtener IDs únicos de usuarios
+    final userIds = solicitudesData
+        .map((s) => s['usuario_id'] as String)
+        .toSet()
+        .toList();
+
+    // Fetch datos de usuarios
+    final usuarios = await _supabase
+        .from('usuarios')
+        .select('id, nombre, apodo, foto_perfil_url')
+        .inFilter('id', userIds);
+
+    // Crear map para lookup
+    final usuariosMap = <String, dynamic>{
+      for (final u in usuarios as List) u['id']: u
+    };
+
+    // Combinar datos
+    return solicitudesData.map((s) {
+      final usuario = usuariosMap[s['usuario_id']] ?? {};
+      return SolicitudGrupoModel.fromJson({
+        ...s,
+        'nombre': usuario['nombre'],
+        'apodo': usuario['apodo'],
+        'foto_perfil_url': usuario['foto_perfil_url'],
+      });
+    }).toList();
+  }
+
+  /// Aprueba una solicitud de grupo
+  ///
+  /// [solicitudId] - ID de la solicitud
+  ///
+  /// 1. Remueve bloqueo si existía
+  /// 2. Agrega al usuario como miembro
+  /// 3. Actualiza la solicitud a 'aprobado'
+  Future<void> aprobarSolicitudGrupo(String solicitudId) async {
+    try {
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null) {
+        throw Exception('Usuario no autenticado');
+      }
+
+      // Obtener la solicitud
+      final solicitud = await _supabase
+          .from('solicitudes_grupo')
+          .select()
+          .eq('id', solicitudId)
+          .single();
+
+      final grupoId = solicitud['grupo_id'] as String;
+      final usuarioId = solicitud['usuario_id'] as String;
+
+      // Verificar que es admin
+      final esAdmin = await esAdminDeGrupo(grupoId);
+      if (!esAdmin) {
+        throw Exception('No tienes permisos para aprobar solicitudes');
+      }
+
+      // Remover bloqueo si existe
+      await _supabase
+          .from('usuarios_bloqueados_grupo')
+          .delete()
+          .eq('grupo_id', grupoId)
+          .eq('usuario_id', usuarioId);
+
+      // Agregar como miembro
+      await _supabase.from('miembros_grupo').insert({
+        'grupo_id': grupoId,
+        'usuario_id': usuarioId,
+        'es_admin': false,
+      });
+
+      // Actualizar solicitud
+      await _supabase
+          .from('solicitudes_grupo')
+          .update({
+            'estado': 'aprobado',
+            'fecha_resolucion': DateTime.now().toIso8601String(),
+            'resuelto_por': currentUserId,
+          })
+          .eq('id', solicitudId);
+
+      debugPrint('✅ Solicitud aprobada: $solicitudId');
+    } catch (e) {
+      debugPrint('❌ Error al aprobar solicitud: $e');
+      throw Exception('Error al aprobar solicitud: ${e.toString()}');
+    }
+  }
+
+  /// Rechaza una solicitud de grupo
+  ///
+  /// [solicitudId] - ID de la solicitud
+  Future<void> rechazarSolicitudGrupo(String solicitudId) async {
+    try {
+      final currentUserId = _supabase.auth.currentUser?.id;
+      if (currentUserId == null) {
+        throw Exception('Usuario no autenticado');
+      }
+
+      // Obtener la solicitud para verificar permisos
+      final solicitud = await _supabase
+          .from('solicitudes_grupo')
+          .select()
+          .eq('id', solicitudId)
+          .single();
+
+      final grupoId = solicitud['grupo_id'] as String;
+
+      // Verificar que es admin
+      final esAdmin = await esAdminDeGrupo(grupoId);
+      if (!esAdmin) {
+        throw Exception('No tienes permisos para rechazar solicitudes');
+      }
+
+      // Actualizar solicitud
+      await _supabase
+          .from('solicitudes_grupo')
+          .update({
+            'estado': 'rechazado',
+            'fecha_resolucion': DateTime.now().toIso8601String(),
+            'resuelto_por': currentUserId,
+          })
+          .eq('id', solicitudId);
+
+      debugPrint('✅ Solicitud rechazada: $solicitudId');
+    } catch (e) {
+      debugPrint('❌ Error al rechazar solicitud: $e');
+      throw Exception('Error al rechazar solicitud: ${e.toString()}');
+    }
+  }
+
+  /// Stream de solicitudes pendientes de un grupo (tiempo real)
+  ///
+  /// [grupoId] - ID del grupo
+  Stream<List<SolicitudGrupoModel>> streamSolicitudesGrupo(String grupoId) {
+    return _supabase
+        .from('solicitudes_grupo')
+        .stream(primaryKey: ['id'])
+        .eq('grupo_id', grupoId)
+        .order('fecha_solicitud')
+        .asyncMap((solicitudesData) async {
+      // Filtrar solo pendientes
+      final pendientes = (solicitudesData as List)
+          .where((s) => s['estado'] == 'pendiente')
+          .toList();
+
+      if (pendientes.isEmpty) {
+        return <SolicitudGrupoModel>[];
+      }
+
+      // Obtener IDs únicos de usuarios
+      final userIds = pendientes
+          .map((s) => s['usuario_id'] as String)
+          .toSet()
+          .toList();
+
+      // Fetch datos de usuarios
+      final usuarios = await _supabase
+          .from('usuarios')
+          .select('id, nombre, apodo, foto_perfil_url')
+          .inFilter('id', userIds);
+
+      // Crear map para lookup
+      final usuariosMap = <String, dynamic>{
+        for (final u in usuarios as List) u['id']: u
+      };
+
+      // Combinar datos
+      return pendientes.map((s) {
+        final usuario = usuariosMap[s['usuario_id']] ?? {};
+        return SolicitudGrupoModel.fromJson({
+          ...s,
+          'nombre': usuario['nombre'],
+          'apodo': usuario['apodo'],
+          'foto_perfil_url': usuario['foto_perfil_url'],
+        });
+      }).toList();
+    });
+  }
+
+  /// Obtiene el conteo de solicitudes pendientes
+  Future<int> contarSolicitudesPendientes(String grupoId) async {
+    try {
+      final response = await _supabase
+          .from('solicitudes_grupo')
+          .select('id')
+          .eq('grupo_id', grupoId)
+          .eq('estado', 'pendiente');
+
+      return (response as List).length;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // ========================================
+  // REGENERACIÓN DE CÓDIGO DE INVITACIÓN
+  // ========================================
+
+  /// Regenera el código de invitación de un grupo
+  ///
+  /// [grupoId] - ID del grupo
+  ///
+  /// Solo admins pueden regenerar el código
+  Future<String> regenerarCodigoInvitacion(String grupoId) async {
+    try {
+      final esAdmin = await esAdminDeGrupo(grupoId);
+      if (!esAdmin) {
+        throw Exception('No tienes permisos para regenerar el código');
+      }
+
+      // Generar nuevo código único
+      final nuevoCodigo = await _generarCodigoUnico();
+
+      // Actualizar el grupo
+      await _supabase
+          .from('grupos_ruta')
+          .update({'codigo_invitacion': nuevoCodigo})
+          .eq('id', grupoId);
+
+      debugPrint('✅ Código regenerado para grupo $grupoId: $nuevoCodigo');
+      return nuevoCodigo;
+    } catch (e) {
+      debugPrint('❌ Error al regenerar código: $e');
+      throw Exception('Error al regenerar código: ${e.toString()}');
     }
   }
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/config/supabase_config.dart';
 
 // SCREENS - Archivos en lib/presentation/views/
 import 'presentation/views/auth/splash_screen.dart';
-import 'screens/login_screen.dart';
+import 'presentation/views/auth/login_screen.dart';
 import 'presentation/views/auth/register_screen.dart';
 import 'presentation/views/home/home_screen.dart';
 import 'presentation/views/profile/profile_screen.dart';
@@ -20,8 +20,8 @@ import 'presentation/views/community/community_screen.dart';
 import 'presentation/views/routes/map_picker_screen.dart';
 import 'presentation/views/grupos/grupos_screen.dart';
 
-// VIEWMODELS - 👈 IMPORTANTE: Importar ViewModels
-import 'presentation/viewmodels/auth/splash_viewmodel.dart';
+// BLOCS - Arquitectura BLoC + MVVM
+import 'presentation/blocs/auth/auth/auth_bloc.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,15 +36,14 @@ Future<void> main() async {
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im90eHp3dXR1ZHNydWlsZHJ0dXp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI4NDk2OTIsImV4cCI6MjA3ODQyNTY5Mn0.cAfcpSPDGdfDDNbk6bq6KiGdzuQhsOLUAcGz7dNwE5w',
   );
 
-  // 👇 IMPORTANTE: Envolver con MultiProvider
+  // MultiBlocProvider para gestión de estado con BLoC
   runApp(
-    MultiProvider(
+    MultiBlocProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => SplashViewModel()),
-        // Aquí puedes agregar más providers conforme los necesites
-        // Por ejemplo:
-        // ChangeNotifierProvider(create: (_) => AuthViewModel()),
-        // ChangeNotifierProvider(create: (_) => ProfileViewModel()),
+        BlocProvider<AuthBloc>(
+          create: (_) => AuthBloc(),
+        ),
+        // Agregar más BLoCs globales aquí conforme se migren
       ],
       child: const MotoConnectApp(),
     ),

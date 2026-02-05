@@ -24,7 +24,13 @@
       "Bash(Select-String -Pattern \"mapa_compartido_screen|marker_state_manager|error|warning\" -Context 0,2)",
       "Bash(Select-String -Pattern \"error|warning\" -Context 0,2)",
       "Bash(Select-String -Pattern \"mapa_compartido_screen|error|warning\" -Context 0,2)",
-      "Bash(powershell -Command \"(Get-Content SOLUCION_DEBUG_BLOQUEADO.md -Raw).Length\")"
+      "Bash(powershell -Command \"(Get-Content SOLUCION_DEBUG_BLOQUEADO.md -Raw).Length\")",
+      "Bash(more:*)",
+      "Bash(powershell -Command \"Get-Content ''C:\\\\Users\\\\VictorVasquez\\\\Documents\\\\MotoConnect\\\\lib\\\\presentation\\\\views\\\\routes\\\\create_route_screen.dart'' | Select-Object -Skip 73 -First 10\")",
+      "Bash(powershell -Command \"\\(Get-Content ''C:\\\\Users\\\\VictorVasquez\\\\Documents\\\\MotoConnect\\\\lib\\\\presentation\\\\views\\\\routes\\\\create_route_screen.dart''\\)[70..77] | ForEach-Object { [int][char[]]$_-join '','' }\")",
+      "Bash(Select-String -Pattern \"error\" -SimpleMatch)",
+      "Bash(powershell -Command \"flutter analyze 2>&1 | Select-String -Pattern ''error''\")",
+      "Bash(powershell -Command:*)"
     ],
     "deny": [],
     "ask": []

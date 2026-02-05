@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../data/models/post_model.dart';
-import '../../viewmodels/community/community_viewmodel.dart';
+import '../../blocs/community/community_bloc.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final String postId;
@@ -20,7 +20,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<CommunityViewModel>().loadPostDetail(widget.postId);
+      context.read<CommunityBloc>().add(CommunityPostDetailLoadRequested(widget.postId));
     });
   }
 
@@ -37,10 +37,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       appBar: AppBar(
         title: const Text('Publicación'),
         actions: [
-          Consumer<CommunityViewModel>(
-            builder: (context, viewModel, child) {
-              final post = viewModel.selectedPost;
-              final currentUserId = viewModel.obtenerUsuarioActualId();
+          BlocBuilder<CommunityBloc, CommunityState>(
+            builder: (context, state) {
+              final post = state.selectedPost;
+              final currentUserId = context.read<CommunityBloc>().currentUserId;
 
               // Verificar si el usuario actual es el dueño del post
               if (post != null &&
@@ -87,13 +87,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
         ],
       ),
-      body: Consumer<CommunityViewModel>(
-        builder: (context, viewModel, child) {
-          if (viewModel.status == CommunityStatus.loading) {
+      body: BlocConsumer<CommunityBloc, CommunityState>(
+        listener: (context, state) {
+          if (state.status == CommunityStatus.deleted) {
+            Navigator.pop(context);
+          }
+        },
+        builder: (context, state) {
+          if (state.status == CommunityStatus.loading) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final post = viewModel.selectedPost;
+          final post = state.selectedPost;
           if (post == null) {
             return const Center(child: Text('Publicación no encontrada'));
           }
@@ -110,7 +115,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       _buildPostContent(post),
                       _buildPostStats(post),
                       const Divider(thickness: 8),
-                      _buildComments(post, viewModel),
+                      _buildComments(post),
                     ],
                   ),
                 ),
@@ -215,16 +220,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           _buildStatButton(
             icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
             iconColor: post.isLiked ? Colors.red : Colors.grey[700]!,
-            label: '${post.likesCount ?? 0}',
+            label: '${post.likesCount}',
             onTap: () {
-              context.read<CommunityViewModel>().toggleLike(post.id);
+              context.read<CommunityBloc>().add(CommunityPostLikeToggled(post.id));
             },
           ),
           const SizedBox(width: 24),
           _buildStatButton(
             icon: Icons.comment_outlined,
             iconColor: Colors.grey[700]!,
-            label: '${post.commentsCount ?? 0}',
+            label: '${post.commentsCount}',
             onTap: () {
               // Scroll to comments
               _scrollController.animateTo(
@@ -237,14 +242,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           const Spacer(),
           IconButton(
             icon: Icon(
-              post.isSaved == true ? Icons.bookmark : Icons.bookmark_border,
+              post.isSaved ? Icons.bookmark : Icons.bookmark_border,
               color:
-                  post.isSaved == true
+                  post.isSaved
                       ? Theme.of(context).primaryColor
                       : Colors.grey,
             ),
             onPressed: () {
-              context.read<CommunityViewModel>().toggleSavePost(post.id);
+              context.read<CommunityBloc>().add(CommunityPostSaveToggled(post.id));
             },
           ),
         ],
@@ -276,14 +281,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  Widget _buildComments(PostModel post, CommunityViewModel viewModel) {
+  Widget _buildComments(PostModel post) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.all(16.0),
           child: Text(
-            'Comentarios (${post.commentsCount ?? 0})',
+            'Comentarios (${post.commentsCount})',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
         ),
@@ -419,10 +424,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void _sendComment() {
     if (_commentController.text.trim().isEmpty) return;
 
-    context.read<CommunityViewModel>().addComment(
-      widget.postId,
-      _commentController.text.trim(),
-    );
+    context.read<CommunityBloc>().add(CommunityCommentAdded(
+      postId: widget.postId,
+      comment: _commentController.text.trim(),
+    ));
 
     _commentController.clear();
     FocusScope.of(context).unfocus();
@@ -440,7 +445,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     showDialog(
       context: context,
       builder:
-          (context) => AlertDialog(
+          (dialogContext) => AlertDialog(
             title: const Text('Eliminar publicación'),
             content: const Text(
               '¿Estás seguro de que deseas eliminar esta publicación? '
@@ -448,14 +453,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('CANCELAR'),
               ),
               ElevatedButton(
                 onPressed: () {
-                  context.read<CommunityViewModel>().deletePost(widget.postId);
-                  Navigator.pop(context); // Cerrar diálogo
-                  Navigator.pop(context); // Volver a la pantalla anterior
+                  context.read<CommunityBloc>().add(CommunityPostDeleteRequested(widget.postId));
+                  Navigator.pop(dialogContext);
                 },
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                 child: const Text('ELIMINAR'),

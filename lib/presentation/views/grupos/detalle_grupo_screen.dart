@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../data/models/grupo_ruta_model.dart';
 import '../../../data/models/miembro_grupo_model.dart';
 import '../../../data/models/sesion_ruta_activa_model.dart';
+import '../../../data/models/solicitud_grupo_model.dart';
 import '../../../data/repositories/grupo_repository.dart';
+import '../../widgets/grupos/solicitudes_grupo_dialog.dart';
 import 'editar_grupo_screen.dart';
 import 'mapa_compartido_screen.dart';
 
@@ -32,18 +36,42 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
   List<SesionRutaActivaModel> _sesionesActivas = [];
   bool _isLoading = true;
   bool _esAdmin = false;
+  int _tabActual = 0;
+  int _solicitudesPendientes = 0;
+  StreamSubscription<List<SolicitudGrupoModel>>? _solicitudesSubscription;
+  late GrupoRutaModel _grupoActual;
 
   @override
   void initState() {
     super.initState();
+    _grupoActual = widget.grupo;
     _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      setState(() {
+        _tabActual = _tabController.index;
+      });
+    });
     _cargarDatos();
+    _suscribirseASolicitudes();
   }
 
   @override
   void dispose() {
+    _solicitudesSubscription?.cancel();
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _suscribirseASolicitudes() {
+    _solicitudesSubscription = _grupoRepository
+        .streamSolicitudesGrupo(widget.grupo.id)
+        .listen((solicitudes) {
+      if (mounted) {
+        setState(() {
+          _solicitudesPendientes = solicitudes.length;
+        });
+      }
+    });
   }
 
   Future<void> _cargarDatos() async {
@@ -57,11 +85,15 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
       final sesiones =
           await _grupoRepository.obtenerSesionesActivas(widget.grupo.id);
       final esAdmin = await _grupoRepository.esAdminDeGrupo(widget.grupo.id);
+      // Cargar también el conteo de solicitudes para sincronización
+      final conteoSolicitudes =
+          await _grupoRepository.contarSolicitudesPendientes(widget.grupo.id);
 
       setState(() {
         _miembros = miembros;
         _sesionesActivas = sesiones;
         _esAdmin = esAdmin;
+        _solicitudesPendientes = conteoSolicitudes;
         _isLoading = false;
       });
     } catch (e) {
@@ -84,16 +116,64 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.grupo.nombre),
+        title: Text(_grupoActual.nombre),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _cargarDatos,
           ),
-          if (_esAdmin)
-            PopupMenuButton<String>(
-              onSelected: _onMenuSelected,
-              itemBuilder: (context) => [
+          // Badge de solicitudes pendientes (solo admin)
+          if (_esAdmin && _solicitudesPendientes > 0)
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.person_add),
+                  onPressed: _mostrarSolicitudes,
+                  tooltip: 'Solicitudes pendientes',
+                ),
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 18,
+                      minHeight: 18,
+                    ),
+                    child: Text(
+                      '$_solicitudesPendientes',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          // Menú de opciones
+          PopupMenuButton<String>(
+            onSelected: _onMenuSelected,
+            itemBuilder: (context) => [
+              // Opciones de admin
+              if (_esAdmin) ...[
+                const PopupMenuItem(
+                  value: 'solicitudes',
+                  child: Row(
+                    children: [
+                      Icon(Icons.person_add),
+                      SizedBox(width: 8),
+                      Text('Solicitudes pendientes'),
+                    ],
+                  ),
+                ),
                 const PopupMenuItem(
                   value: 'editar',
                   child: Row(
@@ -115,7 +195,20 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
                   ),
                 ),
               ],
-            ),
+              // Opción de salir para no-admins
+              if (!_esAdmin)
+                const PopupMenuItem(
+                  value: 'salir',
+                  child: Row(
+                    children: [
+                      Icon(Icons.exit_to_app, color: Colors.red),
+                      SizedBox(width: 8),
+                      Text('Salir del grupo', style: TextStyle(color: Colors.red)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -132,11 +225,13 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
           _buildSesionesTab(),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _iniciarSesion,
-        icon: const Icon(Icons.play_arrow),
-        label: const Text('Iniciar Sesión'),
-      ),
+      floatingActionButton: _tabActual == 1
+          ? FloatingActionButton.extended(
+              onPressed: _iniciarSesion,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Iniciar Sesión'),
+            )
+          : null,
     );
   }
 
@@ -174,19 +269,19 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Foto del grupo (si existe)
-            if (widget.grupo.fotoUrl != null) ...[
+            if (_grupoActual.fotoUrl != null) ...[
               Center(
                 child: CircleAvatar(
                   radius: 50,
-                  backgroundImage: NetworkImage(widget.grupo.fotoUrl!),
+                  backgroundImage: NetworkImage(_grupoActual.fotoUrl!),
                 ),
               ),
               const SizedBox(height: 16),
             ],
-            if (widget.grupo.descripcion != null &&
-                widget.grupo.descripcion!.isNotEmpty) ...[
+            if (_grupoActual.descripcion != null &&
+                _grupoActual.descripcion!.isNotEmpty) ...[
               Text(
-                widget.grupo.descripcion!,
+                _grupoActual.descripcion!,
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
               const SizedBox(height: 16),
@@ -200,7 +295,7 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  widget.grupo.codigoInvitacion,
+                  _grupoActual.codigoInvitacion,
                   style: const TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 16,
@@ -209,9 +304,15 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.copy, size: 20),
-                  onPressed: () => _copiarCodigo(widget.grupo.codigoInvitacion),
+                  onPressed: () => _copiarCodigo(_grupoActual.codigoInvitacion),
                   tooltip: 'Copiar código',
                 ),
+                if (_esAdmin)
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 20),
+                    onPressed: _regenerarCodigo,
+                    tooltip: 'Regenerar código',
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -228,7 +329,98 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
     );
   }
 
+  Future<void> _regenerarCodigo() async {
+    final confirmacion = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Regenerar Código'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '¿Estás seguro de regenerar el código de invitación?',
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'El código anterior dejará de funcionar inmediatamente.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('CANCELAR'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('REGENERAR'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmacion == true && mounted) {
+      try {
+        final nuevoCodigo = await _grupoRepository.regenerarCodigoInvitacion(
+          widget.grupo.id,
+        );
+
+        setState(() {
+          _grupoActual = _grupoActual.copyWith(
+            codigoInvitacion: nuevoCodigo,
+          );
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Nuevo código: $nuevoCodigo'),
+              backgroundColor: Colors.green,
+              action: SnackBarAction(
+                label: 'COPIAR',
+                textColor: Colors.white,
+                onPressed: () => _copiarCodigo(nuevoCodigo),
+              ),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: ${e.toString()}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   Widget _buildMiembroCard(MiembroGrupoModel miembro) {
+    final supabase = Supabase.instance.client;
+    final miUsuarioId = supabase.auth.currentUser?.id;
+    final esUsuarioActual = miembro.usuarioId == miUsuarioId;
+    final puedeExpulsar = _esAdmin && !esUsuarioActual && !miembro.esAdmin;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -240,7 +432,23 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
               ? Text(miembro.nombreUsuario?.substring(0, 1).toUpperCase() ?? 'U')
               : null,
         ),
-        title: Text(miembro.nombreUsuario ?? 'Usuario'),
+        title: Row(
+          children: [
+            Expanded(child: Text(miembro.nombreUsuario ?? 'Usuario')),
+            if (esUsuarioActual)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'Tú',
+                  style: TextStyle(fontSize: 10, color: Colors.grey),
+                ),
+              ),
+          ],
+        ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -251,15 +459,42 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
             ),
           ],
         ),
-        trailing: miembro.esAdmin
-            ? Chip(
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (miembro.esAdmin)
+              Chip(
                 label: const Text(
                   'Admin',
                   style: TextStyle(fontSize: 12, color: Colors.white),
                 ),
                 backgroundColor: Colors.blue,
-              )
-            : null,
+                padding: EdgeInsets.zero,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            if (puedeExpulsar)
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                onSelected: (value) {
+                  if (value == 'expulsar') {
+                    _confirmarExpulsion(miembro);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'expulsar',
+                    child: Row(
+                      children: [
+                        Icon(Icons.person_remove, color: Colors.red),
+                        SizedBox(width: 8),
+                        Text('Expulsar', style: TextStyle(color: Colors.red)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -527,6 +762,170 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
       case 'eliminar':
         _eliminarGrupo();
         break;
+      case 'solicitudes':
+        _mostrarSolicitudes();
+        break;
+      case 'salir':
+        _confirmarSalida();
+        break;
+    }
+  }
+
+  void _mostrarSolicitudes() {
+    showDialog(
+      context: context,
+      builder: (context) => SolicitudesGrupoDialog(
+        grupoId: widget.grupo.id,
+        grupoNombre: _grupoActual.nombre,
+      ),
+    ).then((_) => _cargarDatos());
+  }
+
+  Future<void> _confirmarSalida() async {
+    final confirmacion = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Salir del Grupo'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '¿Estás seguro de que deseas salir de "${_grupoActual.nombre}"?',
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Si sales, no podrás reingresar directamente. Deberás solicitar permiso al líder.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('CANCELAR'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('SALIR'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmacion == true && mounted) {
+      try {
+        await _grupoRepository.salirDeGrupoConBloqueo(widget.grupo.id);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Has salido del grupo'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          Navigator.pop(context, true);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: ${e.toString()}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _confirmarExpulsion(MiembroGrupoModel miembro) async {
+    final confirmacion = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Expulsar Miembro'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '¿Estás seguro de expulsar a "${miembro.nombreUsuario ?? 'este miembro'}"?',
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning, color: Colors.red),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'El usuario no podrá reingresar directamente. Deberá solicitar permiso.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('CANCELAR'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('EXPULSAR'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmacion == true && mounted) {
+      try {
+        await _grupoRepository.expulsarMiembro(widget.grupo.id, miembro.usuarioId);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${miembro.nombreUsuario ?? 'Usuario'} ha sido expulsado'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          _cargarDatos();
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: ${e.toString()}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
     }
   }
 

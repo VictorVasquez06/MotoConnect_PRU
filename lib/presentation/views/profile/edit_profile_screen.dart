@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/profile/profile_viewmodel.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/profile/profile_bloc.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -17,9 +17,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _bioController = TextEditingController();
   final _locationController = TextEditingController();
   final _apodoController = TextEditingController();
+  final _motoModelController = TextEditingController();
 
   String? _selectedMotorcycleBrand;
-  String? _selectedMotorcycleModel;
   String? _motorcycleYear;
   String? _profileImageUrl;
 
@@ -46,20 +46,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   void _loadUserData() {
-    final viewModel = context.read<ProfileViewModel>();
-    final user = viewModel.currentUser;
+    final state = context.read<ProfileBloc>().state;
 
-    if (user != null) {
-      _nameController.text = viewModel.nombreController.text;
-      _emailController.text = viewModel.correoController.text;
-      _selectedMotorcycleModel = viewModel.modeloMotoController.text;
-      _apodoController.text = viewModel.apodoController.text;
+    _nameController.text = state.nombre;
+    _emailController.text = state.correo;
+    _motoModelController.text = state.modeloMoto;
+    _apodoController.text = state.apodo;
 
-      // Campos adicionales por ahora vacíos (para futuras implementaciones)
-      _phoneController.text = '';
-      _bioController.text = '';
-      _locationController.text = '';
-    }
+    // Campos adicionales por ahora vacíos (para futuras implementaciones)
+    _phoneController.text = '';
+    _bioController.text = '';
+    _locationController.text = '';
   }
 
   @override
@@ -70,51 +67,79 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _bioController.dispose();
     _locationController.dispose();
     _apodoController.dispose();
+    _motoModelController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Editar Perfil'),
-        actions: [
-          TextButton(
-            onPressed: _saveProfile,
-            child: const Text(
-              'GUARDAR',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
+    return BlocListener<ProfileBloc, ProfileState>(
+      listener: (context, state) {
+        if (state.status == ProfileStatus.saved) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Perfil actualizado exitosamente'),
+              backgroundColor: Colors.green,
             ),
-          ),
-        ],
-      ),
-      body:
-          _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildProfileImage(),
-                      const SizedBox(height: 32),
-                      _buildPersonalInfoSection(),
-                      const SizedBox(height: 24),
-                      _buildMotorcycleInfoSection(),
-                      const SizedBox(height: 24),
-                      _buildAdditionalInfoSection(),
-                      const SizedBox(height: 32),
-                      _buildDangerZone(),
-                      const SizedBox(height: 32),
-                    ],
-                  ),
+          );
+          Navigator.pop(context);
+        } else if (state.status == ProfileStatus.error && state.errorMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error al actualizar perfil: ${state.errorMessage}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        } else if (state.status == ProfileStatus.deleted) {
+          Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Editar Perfil'),
+          actions: [
+            TextButton(
+              onPressed: _saveProfile,
+              child: const Text(
+                'GUARDAR',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
+            ),
+          ],
+        ),
+        body: BlocBuilder<ProfileBloc, ProfileState>(
+          builder: (context, state) {
+            final isLoading = state.status == ProfileStatus.saving || _isLoading;
+
+            return isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : Form(
+                    key: _formKey,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildProfileImage(),
+                          const SizedBox(height: 32),
+                          _buildPersonalInfoSection(),
+                          const SizedBox(height: 24),
+                          _buildMotorcycleInfoSection(),
+                          const SizedBox(height: 24),
+                          _buildAdditionalInfoSection(),
+                          const SizedBox(height: 32),
+                          _buildDangerZone(),
+                          const SizedBox(height: 32),
+                        ],
+                      ),
+                    ),
+                  );
+          },
+        ),
+      ),
     );
   }
 
@@ -243,7 +268,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
-          initialValue: _selectedMotorcycleBrand,
+          value: _selectedMotorcycleBrand,
           decoration: const InputDecoration(
             labelText: 'Marca',
             prefixIcon: Icon(Icons.motorcycle),
@@ -259,22 +284,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           onChanged: (value) {
             setState(() {
               _selectedMotorcycleBrand = value;
-              _selectedMotorcycleModel = null;
             });
           },
         ),
         const SizedBox(height: 16),
         TextFormField(
-          initialValue: _selectedMotorcycleModel,
+          controller: _motoModelController,
           decoration: const InputDecoration(
             labelText: 'Modelo',
             prefixIcon: Icon(Icons.directions_bike),
             border: OutlineInputBorder(),
             hintText: 'Ej: CBR 600RR',
           ),
-          onChanged: (value) {
-            _selectedMotorcycleModel = value;
-          },
         ),
         const SizedBox(height: 16),
         TextFormField(
@@ -436,56 +457,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _isLoading = true;
     });
 
-    context
-        .read<ProfileViewModel>()
-        .updateProfile(
-          nombre: _nameController.text.trim(),
-          modeloMoto: _selectedMotorcycleModel?.trim(),
-          apodo: _apodoController.text.trim(),
-        )
-        .then((success) {
-          setState(() {
-            _isLoading = false;
-          });
+    final bloc = context.read<ProfileBloc>();
 
-          if (success) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Perfil actualizado exitosamente'),
-                  backgroundColor: Colors.green,
-                ),
-              );
+    // Actualizar los valores en el state del BLoC
+    bloc.add(ProfileNameChanged(_nameController.text.trim()));
+    bloc.add(ProfileMotoModelChanged(_motoModelController.text.trim()));
+    bloc.add(ProfileNicknameChanged(_apodoController.text.trim()));
 
-              Navigator.pop(context);
-            }
-          } else {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Error al actualizar perfil: ${context.read<ProfileViewModel>().errorMessage ?? "Error desconocido"}',
-                  ),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          }
-        })
-        .catchError((error) {
-          setState(() {
-            _isLoading = false;
-          });
+    // Luego solicitar guardar
+    bloc.add(const ProfileSaveRequested());
 
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Error al actualizar perfil: $error'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        });
+    setState(() {
+      _isLoading = false;
+    });
   }
 
   void _changePassword() {
@@ -496,7 +480,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     showDialog(
       context: context,
       builder:
-          (context) => AlertDialog(
+          (dialogContext) => AlertDialog(
             title: const Text('Cambiar Contraseña'),
             content: SingleChildScrollView(
               child: Column(
@@ -533,13 +517,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('CANCELAR'),
               ),
               ElevatedButton(
                 onPressed: () {
                   // TODO: Implementar cambio de contraseña
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Contraseña actualizada'),
@@ -558,7 +542,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     showDialog(
       context: context,
       builder:
-          (context) => AlertDialog(
+          (dialogContext) => AlertDialog(
             title: const Text('Eliminar Cuenta'),
             content: const Column(
               mainAxisSize: MainAxisSize.min,
@@ -587,12 +571,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('CANCELAR'),
               ),
               ElevatedButton(
                 onPressed: () {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                   _confirmDeleteAccount();
                 },
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
@@ -609,7 +593,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     showDialog(
       context: context,
       builder:
-          (context) => AlertDialog(
+          (dialogContext) => AlertDialog(
             title: const Text('Confirmar eliminación'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -628,14 +612,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('CANCELAR'),
               ),
               ElevatedButton(
                 onPressed: () {
-                  // TODO: Implementar eliminación de cuenta
-                  Navigator.pop(context);
-                  context.read<ProfileViewModel>().deleteAccount();
+                  Navigator.pop(dialogContext);
+                  context.read<ProfileBloc>().add(const ProfileDeleteRequested());
                 },
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                 child: const Text('CONFIRMAR'),

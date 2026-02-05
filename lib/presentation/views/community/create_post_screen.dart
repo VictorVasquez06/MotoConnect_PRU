@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/community/community_viewmodel.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/community/community_bloc.dart';
 
 class CreatePostScreen extends StatefulWidget {
   const CreatePostScreen({super.key});
@@ -37,42 +37,62 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Nueva Publicación'),
-        actions: [
-          TextButton(
-            onPressed: _publishPost,
-            child: const Text(
-              'PUBLICAR',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+    return BlocListener<CommunityBloc, CommunityState>(
+      listener: (context, state) {
+        if (state.status == CommunityStatus.posted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Publicación creada exitosamente'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          Navigator.pop(context);
+        } else if (state.status == CommunityStatus.error && state.errorMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.errorMessage!),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Nueva Publicación'),
+          actions: [
+            TextButton(
+              onPressed: _publishPost,
+              child: const Text(
+                'PUBLICAR',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildAuthorInfo(),
-              const SizedBox(height: 24),
-              _buildCategorySelector(),
-              const SizedBox(height: 24),
-              _buildTitleField(),
-              const SizedBox(height: 16),
-              _buildContentField(),
-              const SizedBox(height: 24),
-              _buildImageSection(),
-              const SizedBox(height: 24),
-              _buildAnonymousOption(),
-              const SizedBox(height: 32),
-            ],
+          ],
+        ),
+        body: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildAuthorInfo(),
+                const SizedBox(height: 24),
+                _buildCategorySelector(),
+                const SizedBox(height: 24),
+                _buildTitleField(),
+                const SizedBox(height: 16),
+                _buildContentField(),
+                const SizedBox(height: 24),
+                _buildImageSection(),
+                const SizedBox(height: 24),
+                _buildAnonymousOption(),
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
       ),
@@ -421,7 +441,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     showDialog(
       context: context,
       builder:
-          (context) => AlertDialog(
+          (dialogContext) => AlertDialog(
             title: const Text('Confirmar publicación'),
             content: Text(
               _isAnonymous
@@ -430,12 +450,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('CANCELAR'),
               ),
               ElevatedButton(
                 onPressed: () {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                   _submitPost();
                 },
                 child: const Text('PUBLICAR'),
@@ -457,15 +477,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       'is_anonymous': _isAnonymous,
     };
 
-    context.read<CommunityViewModel>().createPost(postData);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Publicación creada exitosamente'),
-        backgroundColor: Colors.green,
-      ),
-    );
-
-    Navigator.pop(context);
+    context.read<CommunityBloc>().add(CommunityPostCreateRequested(postData));
   }
 }

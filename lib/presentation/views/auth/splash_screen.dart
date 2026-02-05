@@ -5,14 +5,14 @@
 /// - Verificar estado de autenticación
 /// - Redirigir a login o home según corresponda
 ///
-/// Patrón: MVVM
+/// Patrón: MVVM + BLoC
 /// - Esta es la View (solo UI)
-/// - Usa SplashViewModel para la lógica
+/// - Usa AuthBloc para la lógica de autenticación
 library;
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/auth/splash_viewmodel.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/auth/auth/auth_bloc.dart';
 import '../../../core/constants/route_constants.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -26,88 +26,80 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // Espera a que el primer frame se construya, luego verifica auth
+    // Dispara el evento de verificación de autenticación
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAuthentication();
+      context.read<AuthBloc>().add(const AuthCheckRequested());
     });
-  }
-
-  /// Verifica el estado de autenticación y navega
-  Future<void> _checkAuthentication() async {
-    // Obtiene el ViewModel sin escuchar cambios
-    final viewModel = context.read<SplashViewModel>();
-
-    // Verifica autenticación
-    final isAuthenticated = await viewModel.checkAuthentication();
-
-    if (!mounted) return;
-
-    // Navega según el resultado
-    if (isAuthenticated) {
-      Navigator.pushReplacementNamed(context, RouteConstants.home);
-    } else {
-      Navigator.pushReplacementNamed(context, RouteConstants.login);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      // Fondo con gradiente
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFB0BEC5), // Gris claro
-              Color(0xFF455A64), // Gris oscuro
-            ],
+    return BlocListener<AuthBloc, AuthState>(
+      listener: (context, state) {
+        // Navega según el estado de autenticación
+        if (state.status == AuthStatus.authenticated) {
+          Navigator.pushReplacementNamed(context, RouteConstants.home);
+        } else if (state.status == AuthStatus.unauthenticated) {
+          Navigator.pushReplacementNamed(context, RouteConstants.login);
+        }
+      },
+      child: Scaffold(
+        // Fondo con gradiente
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFB0BEC5), // Gris claro
+                Color(0xFF455A64), // Gris oscuro
+              ],
+            ),
           ),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Logo de la aplicación
-              Image.asset(
-                'assets/images/logo.png',
-                height: 150,
-                errorBuilder: (context, error, stackTrace) {
-                  // Fallback si no se encuentra el logo
-                  return const Icon(
-                    Icons.motorcycle,
-                    size: 100,
-                    color: Colors.white,
-                  );
-                },
-              ),
-              const SizedBox(height: 24),
-
-              // Nombre de la app
-              const Text(
-                'MotoConnect',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                  letterSpacing: 1.2,
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Logo de la aplicación
+                Image.asset(
+                  'assets/images/logo.png',
+                  height: 150,
+                  errorBuilder: (context, error, stackTrace) {
+                    // Fallback si no se encuentra el logo
+                    return const Icon(
+                      Icons.motorcycle,
+                      size: 100,
+                      color: Colors.white,
+                    );
+                  },
                 ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 24),
 
-              // Indicador de carga
-              const CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-              ),
-              const SizedBox(height: 16),
+                // Nombre de la app
+                const Text(
+                  'MotoConnect',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 16),
 
-              // Texto de carga
-              const Text(
-                'Cargando...',
-                style: TextStyle(fontSize: 16, color: Colors.white70),
-              ),
-            ],
+                // Indicador de carga
+                const CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+                const SizedBox(height: 16),
+
+                // Texto de carga
+                const Text(
+                  'Cargando...',
+                  style: TextStyle(fontSize: 16, color: Colors.white70),
+                ),
+              ],
+            ),
           ),
         ),
       ),

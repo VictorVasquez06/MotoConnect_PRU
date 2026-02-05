@@ -1,25 +1,32 @@
+/// Pantalla de Login
+///
+/// Responsabilidades:
+/// - Mostrar formulario de inicio de sesión
+/// - Manejar login con email/password y Google
+/// - Manejar reset de password
+///
+/// Patrón: MVVM + BLoC
+/// - Esta es la View (solo UI)
+/// - Usa LoginBloc para la lógica de presentación
+/// - TextEditingControllers permanecen en la Vista
+library;
+
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/auth/login_viewmodel.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/auth/auth/auth_bloc.dart';
+import '../../blocs/auth/login/login_bloc.dart';
 
 /// La Vista (View) para la pantalla de inicio de sesión.
 ///
-/// Esta clase es responsable únicamente de construir la interfaz de usuario.
-/// Es un `StatelessWidget` que utiliza `ChangeNotifierProvider` para crear
-/// y proporcionar el `LoginViewModel` al árbol de widgets.
-///
-/// El widget `Consumer` se suscribe a los cambios en `LoginViewModel` y
-/// reconstruye la UI cuando es notificado.
+/// Provee LoginBloc localmente y usa StatefulWidget para
+/// manejar los TextEditingControllers.
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // ChangeNotifierProvider crea una instancia del ViewModel y la hace disponible
-    // para sus descendientes. Se asegura de que el ViewModel se limpie correctamente
-    // cuando el widget se elimina del árbol.
-    return ChangeNotifierProvider(
-      create: (_) => LoginViewModel(),
+    return BlocProvider(
+      create: (_) => LoginBloc(),
       child: const _LoginViewBody(),
     );
   }
@@ -27,218 +34,305 @@ class LoginScreen extends StatelessWidget {
 
 /// El cuerpo de la vista de login.
 ///
-/// Separado en un widget privado para que pueda acceder al `LoginViewModel`
-/// proporcionado por `ChangeNotifierProvider` usando `context.watch` o `Consumer`.
-class _LoginViewBody extends StatelessWidget {
+/// StatefulWidget para manejar los TextEditingControllers
+/// que deben vivir en la Vista, no en el BLoC.
+class _LoginViewBody extends StatefulWidget {
   const _LoginViewBody();
 
   @override
+  State<_LoginViewBody> createState() => _LoginViewBodyState();
+}
+
+class _LoginViewBodyState extends State<_LoginViewBody> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Sincroniza los controllers con el BLoC
+    _emailController.addListener(_onEmailChanged);
+    _passwordController.addListener(_onPasswordChanged);
+  }
+
+  void _onEmailChanged() {
+    context.read<LoginBloc>().add(LoginEmailChanged(_emailController.text));
+  }
+
+  void _onPasswordChanged() {
+    context.read<LoginBloc>().add(LoginPasswordChanged(_passwordController.text));
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // `context.watch<T>()` es una forma de escuchar los cambios en un Provider.
-    // Hace que el método `build` se vuelva a ejecutar cada vez que `notifyListeners()`
-    // es llamado en el LoginViewModel.
-    final viewModel = context.watch<LoginViewModel>();
+    return BlocConsumer<LoginBloc, LoginState>(
+      listener: (context, state) {
+        // Maneja navegación en caso de éxito
+        if (state.status == LoginStatus.success) {
+          // Notifica al AuthBloc que el login fue exitoso
+          context.read<AuthBloc>().add(const AuthLoginSucceeded());
+          Navigator.pushReplacementNamed(context, '/home');
+        }
 
-    // Se utiliza un Scaffold como base para la pantalla.
-    return Scaffold(
-      body: Container(
-        // Decoración con gradiente, similar a la implementación original.
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFB0BEC5), Color(0xFF455A64)],
-          ),
-        ),
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24.0,
-              vertical: 40.0,
+        // Muestra diálogo de reset password si hay mensaje
+        if (state.resetPasswordMessage != null) {
+          _showResetPasswordDialog(context, state.resetPasswordMessage!);
+          // Limpia el mensaje después de mostrarlo
+          context.read<LoginBloc>().add(const LoginErrorCleared());
+        }
+      },
+      builder: (context, state) {
+        return Scaffold(
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFB0BEC5), Color(0xFF455A64)],
+              ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // El logo de la aplicación.
-                Image.asset('assets/images/logo.png', height: 120),
-                const SizedBox(height: 40),
-
-                // Campo de texto para el email, controlado por el ViewModel.
-                TextField(
-                  controller: viewModel.emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    labelText: 'Email',
-                    // Muestra el mensaje de error si existe.
-                    errorText: viewModel.errorMessage,
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Campo de texto para la contraseña.
-                TextField(
-                  controller: viewModel.passwordController,
-                  obscureText: !viewModel.isPasswordVisible,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        viewModel.isPasswordVisible
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                      onPressed: viewModel.togglePasswordVisibility,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Botón para restablecer la contraseña.
-                Align(
-                  alignment: Alignment.center,
-                  child: TextButton(
-                    // La acción se delega al ViewModel.
-                    onPressed:
-                        viewModel.isLoading
-                            ? null
-                            : () async {
-                              final message = await viewModel.resetPassword();
-                              if (context.mounted) {
-                                // Mostrar diálogo con el resultado
-                                showDialog(
-                                  context: context,
-                                  builder:
-                                      (context) => AlertDialog(
-                                        title: Text(
-                                          message.contains('Por favor')
-                                              ? 'Atención'
-                                              : 'Correo Enviado',
-                                        ),
-                                        content: Text(
-                                          message.contains('Por favor')
-                                              ? message
-                                              : '$message\n\nRevisa tu bandeja de entrada y sigue las instrucciones para restablecer tu contraseña.',
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed:
-                                                () => Navigator.pop(context),
-                                            child: const Text('Aceptar'),
-                                          ),
-                                        ],
-                                      ),
-                                );
-                              }
-                            },
-                    child: const Text(
-                      '¿Olvidaste tu contraseña?',
-                      style: TextStyle(
-                        color: Colors.white,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Muestra un indicador de progreso si está cargando, si no, los botones.
-                if (viewModel.isLoading)
-                  const CircularProgressIndicator(color: Colors.orangeAccent)
-                else ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            child: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Botón para registrarse.
-                      ElevatedButton(
-                        onPressed:
-                            () =>
-                                Navigator.pushNamed(context, '/crear-usuario'),
-                        child: const Text('Sign Up'),
-                      ),
-                      // Botón para iniciar sesión.
-                      ElevatedButton(
-                        // La acción de login se delega completamente al ViewModel.
-                        onPressed: () async {
-                          final success = await viewModel.login();
-                          if (success && context.mounted) {
-                            Navigator.pushReplacementNamed(context, '/home');
-                          }
-                        },
-                        child: const Text('Login'),
-                      ),
-                    ],
-                  ),
-
-                  // Divisor "O"
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Divider(color: Colors.white.withOpacity(0.5)),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16.0),
-                        child: Text(
-                          'O',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Divider(color: Colors.white.withOpacity(0.5)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Botón de Google Sign In
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () async {
-                        final success = await viewModel.signInWithGoogle();
-                        if (success && context.mounted) {
-                          Navigator.pushReplacementNamed(context, '/home');
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.black87,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      icon: Image.asset(
-                        'assets/images/google_logo.png',
-                        height: 24,
+                      // Logo
+                      Image.asset(
+                        'assets/images/logo.png',
+                        height: 120,
                         errorBuilder: (context, error, stackTrace) {
-                          // Si no existe el logo, mostrar ícono genérico
                           return const Icon(
-                            Icons.g_mobiledata,
-                            size: 32,
-                            color: Colors.blue,
+                            Icons.motorcycle,
+                            size: 100,
+                            color: Colors.white,
                           );
                         },
                       ),
-                      label: const Text(
-                        'Continuar con Google',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(height: 40),
+
+                      // Campo de email
+                      TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: Colors.black),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
+                          hintText: 'Correo electrónico',
+                          hintStyle: TextStyle(color: Colors.grey[600]),
+                          prefixIcon: const Icon(Icons.email_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          errorText: state.errorMessage,
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 16),
+
+                      // Campo de contraseña
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: !state.isPasswordVisible,
+                        style: const TextStyle(color: Colors.black),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
+                          hintText: 'Contraseña',
+                          hintStyle: TextStyle(color: Colors.grey[600]),
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              state.isPasswordVisible
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () {
+                              context
+                                  .read<LoginBloc>()
+                                  .add(const LoginPasswordVisibilityToggled());
+                            },
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Botón de login
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          onPressed: state.status == LoginStatus.loading
+                              ? null
+                              : () {
+                                  context
+                                      .read<LoginBloc>()
+                                      .add(const LoginSubmitted());
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.orange,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: state.status == LoginStatus.loading
+                              ? const CircularProgressIndicator(
+                                  color: Colors.white,
+                                )
+                              : const Text(
+                                  'Iniciar Sesión',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Recuperar contraseña
+                      TextButton(
+                        onPressed: state.status == LoginStatus.loading
+                            ? null
+                            : () {
+                                context
+                                    .read<LoginBloc>()
+                                    .add(const LoginPasswordResetRequested());
+                              },
+                        child: const Text('¿Olvidaste tu contraseña?'),
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Registrarse
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text('¿No tienes cuenta?'),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pushNamed(context, '/registro');
+                            },
+                            child: const Text(
+                              'Regístrate',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Divisor "O"
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Divider(
+                              color: Colors.white.withOpacity(0.7),
+                              thickness: 1,
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16.0),
+                            child: Text(
+                              'O',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Divider(
+                              color: Colors.white.withOpacity(0.7),
+                              thickness: 1,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Botón de Google Sign In
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton.icon(
+                          onPressed: state.status == LoginStatus.loading
+                              ? null
+                              : () {
+                                  context
+                                      .read<LoginBloc>()
+                                      .add(const LoginWithGoogleRequested());
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black87,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: Image.asset(
+                            'assets/images/google_logo.png',
+                            height: 24,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Icon(
+                                Icons.g_mobiledata,
+                                size: 32,
+                                color: Colors.blue,
+                              );
+                            },
+                          ),
+                          label: const Text(
+                            'Continuar con Google',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  void _showResetPasswordDialog(BuildContext context, String message) {
+    final isError = message.contains('Por favor');
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isError ? 'Atención' : 'Correo Enviado'),
+        content: Text(
+          isError
+              ? message
+              : '$message\n\nRevisa tu bandeja de entrada y sigue las instrucciones para restablecer tu contraseña.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Aceptar'),
+          ),
+        ],
       ),
     );
   }

@@ -1,59 +1,40 @@
+/// Pantalla de Eventos
+///
+/// Responsabilidades:
+/// - Mostrar lista de eventos próximos
+/// - Navegar a detalle y creación de eventos
+///
+/// Patrón: MVVM + BLoC
+/// - Esta es la View (solo UI)
+/// - Usa EventsBloc para la lógica de presentación
+library;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../data/models/event_model.dart';
-import '../../../data/repositories/event_repository.dart';
+import '../../blocs/events/events_bloc.dart';
 import 'create_event_screen.dart';
 import 'event_detail_screen.dart';
 
 /// La Vista (View) para la pantalla de eventos.
 ///
-/// Maneja su propio estado sin depender de Provider
-class EventosScreen extends StatefulWidget {
+/// Provee EventsBloc localmente.
+class EventosScreen extends StatelessWidget {
   const EventosScreen({super.key});
 
   @override
-  State<EventosScreen> createState() => _EventosScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => EventsBloc()..add(const EventsLoadRequested()),
+      child: const _EventosScreenBody(),
+    );
+  }
 }
 
-class _EventosScreenState extends State<EventosScreen> {
-  final _eventRepository = EventRepository();
-  List<Event> _events = [];
-  bool _isLoading = true;
-  String? _errorMessage;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadEvents();
-  }
-
-  Future<void> _loadEvents() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final events = await _eventRepository.getUpcomingEvents();
-      if (mounted) {
-        setState(() {
-          _events = events;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.toString();
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _refreshEvents() async {
-    await _loadEvents();
-  }
+/// El cuerpo de la vista de eventos.
+class _EventosScreenBody extends StatelessWidget {
+  const _EventosScreenBody();
 
   @override
   Widget build(BuildContext context) {
@@ -61,13 +42,25 @@ class _EventosScreenState extends State<EventosScreen> {
       appBar: AppBar(
         title: const Text('Próximos Eventos'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _isLoading ? null : _refreshEvents,
+          BlocBuilder<EventsBloc, EventsState>(
+            builder: (context, state) {
+              return IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: state.status == EventsStatus.loading
+                    ? null
+                    : () => context
+                        .read<EventsBloc>()
+                        .add(const EventsRefreshRequested()),
+              );
+            },
           ),
         ],
       ),
-      body: _buildBody(),
+      body: BlocBuilder<EventsBloc, EventsState>(
+        builder: (context, state) {
+          return _buildBody(context, state);
+        },
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           final result = await Navigator.push(
@@ -76,8 +69,8 @@ class _EventosScreenState extends State<EventosScreen> {
               builder: (context) => const CreateEventScreen(),
             ),
           );
-          if (result == true && mounted) {
-            _refreshEvents();
+          if (result == true && context.mounted) {
+            context.read<EventsBloc>().add(const EventsRefreshRequested());
           }
         },
         child: const Icon(Icons.add),
@@ -85,12 +78,13 @@ class _EventosScreenState extends State<EventosScreen> {
     );
   }
 
-  Widget _buildBody() {
-    if (_isLoading) {
+  Widget _buildBody(BuildContext context, EventsState state) {
+    if (state.status == EventsStatus.loading ||
+        state.status == EventsStatus.initial) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_errorMessage != null) {
+    if (state.status == EventsStatus.error) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -102,13 +96,15 @@ class _EventosScreenState extends State<EventosScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              _errorMessage ?? 'Error desconocido',
+              state.errorMessage ?? 'Error desconocido',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _refreshEvents,
+              onPressed: () => context
+                  .read<EventsBloc>()
+                  .add(const EventsRefreshRequested()),
               child: const Text('Reintentar'),
             ),
           ],
@@ -116,7 +112,7 @@ class _EventosScreenState extends State<EventosScreen> {
       );
     }
 
-    if (_events.isEmpty) {
+    if (state.events.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -133,12 +129,16 @@ class _EventosScreenState extends State<EventosScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _refreshEvents,
+      onRefresh: () async {
+        context.read<EventsBloc>().add(const EventsRefreshRequested());
+        // Esperar un poco para que se muestre el indicador
+        await Future.delayed(const Duration(milliseconds: 500));
+      },
       child: ListView.builder(
         padding: const EdgeInsets.all(8),
-        itemCount: _events.length,
+        itemCount: state.events.length,
         itemBuilder: (context, index) {
-          final event = _events[index];
+          final event = state.events[index];
           return _EventCard(
             event: event,
             onTap: () async {
@@ -149,7 +149,9 @@ class _EventosScreenState extends State<EventosScreen> {
                 ),
               );
               // Recargar eventos al volver por si hubo cambios
-              _refreshEvents();
+              if (context.mounted) {
+                context.read<EventsBloc>().add(const EventsRefreshRequested());
+              }
             },
           );
         },
@@ -190,7 +192,8 @@ class _EventCard extends StatelessWidget {
                   return Container(
                     height: 150,
                     color: Colors.grey[300],
-                    child: const Icon(Icons.event, size: 60, color: Colors.grey),
+                    child:
+                        const Icon(Icons.event, size: 60, color: Colors.grey),
                   );
                 },
               )
@@ -203,7 +206,7 @@ class _EventCard extends StatelessWidget {
                     end: Alignment.bottomRight,
                     colors: [
                       Theme.of(context).primaryColor,
-                      Theme.of(context).primaryColor.withOpacity(0.7),
+                      Theme.of(context).primaryColor.withValues(alpha: 0.7),
                     ],
                   ),
                 ),
@@ -226,7 +229,7 @@ class _EventCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 12),
                       ),
                       backgroundColor:
-                          Theme.of(context).primaryColor.withOpacity(0.1),
+                          Theme.of(context).primaryColor.withValues(alpha: 0.1),
                       padding: EdgeInsets.zero,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),

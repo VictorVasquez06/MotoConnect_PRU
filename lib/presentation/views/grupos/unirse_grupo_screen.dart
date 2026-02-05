@@ -159,44 +159,48 @@ class _UnirseGrupoScreenState extends State<UnirseGrupoScreen> {
     });
 
     try {
-      final grupo = await _grupoRepository.unirseAGrupo(
+      // Solicitar unirse en lugar de unirse directamente
+      await _grupoRepository.solicitarUnirseAGrupo(
         _codigoController.text.trim().toUpperCase(),
       );
 
       if (mounted) {
-        // Mostrar diálogo de éxito
+        // Mostrar diálogo de solicitud enviada
         showDialog(
           context: context,
           barrierDismissible: false,
           builder: (context) => AlertDialog(
-            title: const Text('¡Te uniste al grupo!'),
+            title: const Text('Solicitud Enviada'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.check_circle, color: Colors.green, size: 64),
+                const Icon(Icons.hourglass_top, color: Colors.orange, size: 64),
                 const SizedBox(height: 16),
                 Text(
-                  'Ahora eres miembro de:',
+                  'Tu solicitud ha sido enviada.',
                   style: TextStyle(color: Colors.grey[600]),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  grupo.nombre,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
                   textAlign: TextAlign.center,
                 ),
-                if (grupo.descripcion != null &&
-                    grupo.descripcion!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    grupo.descripcion!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey[600]),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue[50],
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                ],
+                  child: const Row(
+                    children: [
+                      Icon(Icons.info, color: Colors.blue),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'El líder del grupo debe aprobar tu solicitud. Te notificaremos cuando seas aceptado.',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
             actions: [
@@ -205,7 +209,7 @@ class _UnirseGrupoScreenState extends State<UnirseGrupoScreen> {
                   Navigator.pop(context); // Cerrar diálogo
                   Navigator.pop(context, true); // Volver a la lista
                 },
-                child: const Text('ACEPTAR'),
+                child: const Text('ENTENDIDO'),
               ),
             ],
           ),
@@ -217,11 +221,17 @@ class _UnirseGrupoScreenState extends State<UnirseGrupoScreen> {
       });
 
       if (mounted) {
-        String errorMessage = 'Error al unirse al grupo';
-        if (e.toString().contains('inválido')) {
+        String errorMessage = 'Error al solicitar unirse';
+
+        final errorStr = e.toString().toLowerCase();
+        if (errorStr.contains('inválido')) {
           errorMessage = 'Código de invitación inválido';
-        } else if (e.toString().contains('ya eres miembro')) {
+        } else if (errorStr.contains('ya eres miembro')) {
           errorMessage = 'Ya eres miembro de este grupo';
+        } else if (errorStr.contains('solicitud pendiente')) {
+          errorMessage = 'Ya tienes una solicitud pendiente para este grupo';
+        } else if (errorStr.contains('bloqueado')) {
+          errorMessage = 'No puedes unirte a este grupo. Contacta al líder.';
         }
 
         ScaffoldMessenger.of(context).showSnackBar(
