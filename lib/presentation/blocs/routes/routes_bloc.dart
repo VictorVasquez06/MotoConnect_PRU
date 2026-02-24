@@ -457,8 +457,9 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
     emit(state.copyWith(status: RoutesStatus.loadingRoute));
 
     try {
-      // Limpiar búsqueda anterior
-      add(const RoutesSearchCleared());
+      // Limpiar búsqueda anterior inline (no usar add() para evitar race condition)
+      _posicionSubscription?.cancel();
+      _posicionSubscription = null;
 
       List<LatLng> polylineCoordinates = [];
 
@@ -495,10 +496,15 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
         ),
       };
 
+      final nombreRuta = event.routeData['nombre_ruta'] as String?;
+
       emit(state.copyWith(
         status: RoutesStatus.routeLoaded,
         polylineCoordinates: polylineCoordinates,
         polylines: polylines,
+        selectedPlaceName: nombreRuta,
+        clearPredictions: true,
+        clearSearchedMarker: true,
         clearError: true,
       ));
 

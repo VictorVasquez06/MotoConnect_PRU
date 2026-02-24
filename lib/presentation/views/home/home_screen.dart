@@ -86,7 +86,6 @@ class HomeScreen extends StatelessWidget {
                     'Grupos',
                     'assets/images/icon_grupos.png',
                     route: '/grupos',
-                    icon: Icons.groups,
                   ),
                 ],
               ),

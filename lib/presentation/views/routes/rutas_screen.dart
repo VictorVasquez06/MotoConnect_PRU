@@ -500,7 +500,7 @@ class _RutasViewState extends State<_RutasView> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  state.selectedPlaceName ?? 'Ruta guardada',
+                  'Ruta Trazada Hacia ${state.selectedPlaceName ?? 'destino'}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 16,

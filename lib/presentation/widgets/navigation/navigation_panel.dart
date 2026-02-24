@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../blocs/routes/navigation/navigation_bloc.dart';
+import '../../../data/models/navigation_session.dart';
 
 class NavigationPanel extends StatelessWidget {
   final Future<void> Function()? onCenterLocation;
@@ -120,6 +121,8 @@ class NavigationPanel extends StatelessWidget {
     final session = state.currentSession;
     if (session == null) return const SizedBox.shrink();
 
+    final etaAmPm = _formatEtaWithAmPm(session);
+
     return Positioned(
       bottom: 0,
       left: 0,
@@ -127,82 +130,117 @@ class NavigationPanel extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.only(
           left: 16,
-          right: 16,
-          top: 16,
+          right: 24,
+          top: 12,
           bottom: MediaQuery.of(context).padding.bottom + 16,
         ),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 8,
-              offset: const Offset(0, -2),
-            ),
-          ],
+        decoration: const BoxDecoration(
+          color: Color(0xFF1A1A2E),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Tiempo restante
-            _buildInfoItem(
-              icon: Icons.access_time,
-              value: session.remainingDurationText,
-              label: 'Tiempo',
-            ),
-
-            // Distancia restante
-            _buildInfoItem(
-              icon: Icons.straighten,
-              value: session.remainingDistanceText,
-              label: 'Distancia',
-            ),
-
-            // Hora de llegada
-            _buildInfoItem(
-              icon: Icons.flag,
-              value: state.etaFormatted ?? '--:--',
-              label: 'Llegada',
-            ),
-
-            // Botón centrar ubicación
-            if (onCenterLocation != null)
-              IconButton(
-                icon: const Icon(Icons.my_location),
-                onPressed: onCenterLocation,
-                tooltip: 'Centrar en mi ubicación',
+            // Drag handle
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.grey[600],
+                borderRadius: BorderRadius.circular(2),
               ),
+            ),
+
+            Row(
+              children: [
+                // Botón cancelar (X)
+                GestureDetector(
+                  onTap: () {
+                    context
+                        .read<NavigationBloc>()
+                        .add(const NavigationEndRequested());
+                  },
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.grey[500]!,
+                        width: 2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 20),
+
+                // Información de navegación
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Tiempo restante (grande, prominente)
+                      Text(
+                        session.remainingDurationText,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF4CAF93),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      // Distancia + ETA
+                      Text(
+                        '${session.remainingDistanceText}  •  $etaAmPm',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: Colors.grey[400],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Botón centrar ubicación
+                if (onCenterLocation != null)
+                  GestureDetector(
+                    onTap: onCenterLocation,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[800],
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.my_location,
+                        color: Colors.grey[300],
+                        size: 22,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildInfoItem({
-    required IconData icon,
-    required String value,
-    required String label,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 24, color: Colors.teal[700]),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: Colors.grey[600],
-          ),
-        ),
-      ],
-    );
+  /// Formatea la ETA con a.m./p.m.
+  String _formatEtaWithAmPm(NavigationSession session) {
+    final eta = session.estimatedArrivalTime;
+    final hour = eta.hour;
+    final minute = eta.minute.toString().padLeft(2, '0');
+    final period = hour >= 12 ? 'p.m.' : 'a.m.';
+    final displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+    return '$displayHour:$minute $period';
   }
 }

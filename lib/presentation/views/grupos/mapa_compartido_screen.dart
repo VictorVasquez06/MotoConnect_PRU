@@ -39,7 +39,8 @@ class MapaCompartidoScreen extends StatefulWidget {
   State<MapaCompartidoScreen> createState() => _MapaCompartidoScreenState();
 }
 
-class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
+class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
+    with WidgetsBindingObserver {
   GoogleMapController? _mapController;
   final GrupoRepository _grupoRepository = GrupoRepository();
   final NavigationRepository _navigationRepository = NavigationRepository();
@@ -60,6 +61,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
   StreamSubscription? _participantesSubscription;
   StreamSubscription? _rutaCompartidaSubscription;
   StreamSubscription? _estadoSesionSubscription;
+  StreamSubscription<bool>? _conectadoSubscription;
   bool _trackingActivo = false;
   String? _miUsuarioId;
 
@@ -90,6 +92,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     // Inicializar gestor de marcadores
     _markerManager = MarkerStateManager();
@@ -120,11 +123,13 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ubicacionesSubscription?.cancel();
     _navigationProgressSubscription?.cancel();
     _participantesSubscription?.cancel();
     _rutaCompartidaSubscription?.cancel();
     _estadoSesionSubscription?.cancel();
+    _conectadoSubscription?.cancel();
     _navigationLocationSubscription?.cancel(); // Cancelar tracking de navegación
     if (_trackingActivo) {
       _trackingService.detenerTracking();
@@ -134,6 +139,20 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
     _markerManager.dispose();
     _voiceService.dispose(); // Limpiar servicio de voz
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _trackingActivo) {
+      // Re-centrar mapa en última posición conocida al volver del segundo plano
+      final ultimaPosicion = _trackingService.ultimaPosicion;
+      if (ultimaPosicion != null) {
+        _centrarMapa(LatLng(ultimaPosicion.latitude, ultimaPosicion.longitude));
+        debugPrint('📍 App resumed: re-centrando mapa en última posición');
+      }
+    } else if (state == AppLifecycleState.paused) {
+      debugPrint('⏸️ App en segundo plano: foreground service mantiene ubicación activa');
+    }
   }
 
   /// Inicialización SECUENCIAL para evitar race conditions
@@ -601,6 +620,62 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
           _trackingActivo = true;
         });
 
+        // Suscribirse a cambios de conectividad (internet + GPS)
+        _conectadoSubscription?.cancel();
+        _conectadoSubscription = _trackingService.conectadoStream.listen(
+          (conectado) async {
+            if (!mounted) return;
+
+            if (!conectado) {
+              // Conexión perdida → inactivar tracking en BD
+              try {
+                await _grupoRepository.cambiarEstadoTracking(
+                  sesionId: widget.sesion.id,
+                  activo: false,
+                );
+              } catch (e) {
+                debugPrint('Error al desactivar tracking por conexión: $e');
+              }
+
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Conexión perdida. Tu ubicación no se está compartiendo.',
+                    ),
+                    backgroundColor: Colors.orange,
+                    duration: Duration(seconds: 4),
+                  ),
+                );
+              }
+            } else {
+              // Conexión restaurada → reactivar solo si no fue pausa manual
+              if (!_trackingPausadoPorUsuario) {
+                try {
+                  await _grupoRepository.cambiarEstadoTracking(
+                    sesionId: widget.sesion.id,
+                    activo: true,
+                  );
+                } catch (e) {
+                  debugPrint('Error al reactivar tracking por conexión: $e');
+                }
+
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Conexión restaurada. Compartiendo ubicación.',
+                      ),
+                      backgroundColor: Colors.green,
+                      duration: Duration(seconds: 3),
+                    ),
+                  );
+                }
+              }
+            }
+          },
+        );
+
         // OPTIMIZACIÓN: Usar última ubicación conocida para centrar INMEDIATAMENTE
         // En lugar de esperar 10-30s por GPS frío
         final ultimaUbicacion = await _trackingService.obtenerUltimaUbicacionConocida();
@@ -873,6 +948,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
               _mapController = controller;
             },
           ),
+          // Tarjeta de instrucciones de navegación
+          _buildTarjetaNavegacion(),
           // Overlay de carga durante inicialización
           if (_isInitializing)
             Container(
@@ -1652,6 +1729,99 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
   }
 
   // ========================================
+  // TARJETA DE INSTRUCCIONES DE NAVEGACIÓN
+  // ========================================
+
+  Widget _buildTarjetaNavegacion() {
+    if (_navigationSteps == null || _currentStepIndex == null) {
+      return const SizedBox.shrink();
+    }
+
+    final currentStep = _navigationSteps![_currentStepIndex!];
+    final hasNextStep = _currentStepIndex! + 1 < _navigationSteps!.length;
+
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 16,
+      left: 16,
+      right: 16,
+      child: Card(
+        color: Colors.teal[700],
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Instrucción actual
+              Row(
+                children: [
+                  Icon(
+                    currentStep.maneuverIcon,
+                    size: 32,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      currentStep.instruction,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    currentStep.distanceText,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+
+              // Siguiente paso
+              if (hasNextStep) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      _navigationSteps![_currentStepIndex! + 1].maneuverIcon,
+                      size: 20,
+                      color: Colors.white70,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Luego ${_navigationSteps![_currentStepIndex! + 1].instruction}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white70,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ========================================
   // MÉTODOS DE RUTA COMPARTIDA
   // ========================================
 
@@ -2028,7 +2198,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
       // 2. Anunciar primera instrucción
       if (_navigationSteps!.isNotEmpty) {
         final firstStep = _navigationSteps!.first;
-        _currentStepIndex = 0;
+        setState(() {
+          _currentStepIndex = 0;
+        });
 
         await _voiceService.announceInstruction(
           firstStep.instruction,
@@ -2074,7 +2246,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen> {
 
       if (nextStepIndex < _navigationSteps!.length) {
         // Avanzar al siguiente paso
-        _currentStepIndex = nextStepIndex;
+        setState(() {
+          _currentStepIndex = nextStepIndex;
+        });
         final nextStep = _navigationSteps![nextStepIndex];
 
         // Anunciar siguiente instrucción

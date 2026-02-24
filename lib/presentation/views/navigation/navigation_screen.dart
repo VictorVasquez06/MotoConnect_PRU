@@ -12,7 +12,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../blocs/routes/navigation/navigation_bloc.dart';
 import '../../widgets/navigation/navigation_panel.dart';
-import '../../widgets/navigation/navigation_controls.dart';
 import '../../widgets/navigation/navigation_summary_dialog.dart';
 import '../../../domain/usecases/navigation/start_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/update_navigation_progress_usecase.dart';
@@ -154,6 +153,10 @@ class _NavigationViewState extends State<_NavigationView> {
             context.read<NavigationBloc>().add(const NavigationErrorCleared());
           }
 
+          if (state.isCancelled) {
+            Navigator.pop(context);
+          }
+
           if (state.routeSaved) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -191,41 +194,6 @@ class _NavigationViewState extends State<_NavigationView> {
               NavigationPanel(
                 onCenterLocation: _centerOnCurrentLocation,
               ),
-              const NavigationControls(),
-
-              // Indicador de estado pausado
-              if (state.isPaused)
-                Positioned(
-                  top: MediaQuery.of(context).padding.top + 80,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.orange,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.pause, color: Colors.white, size: 16),
-                          SizedBox(width: 8),
-                          Text(
-                            'Navegación pausada',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
             ],
           );
         },
