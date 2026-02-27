@@ -40,9 +40,7 @@ Future<void> main() async {
   runApp(
     MultiBlocProvider(
       providers: [
-        BlocProvider<AuthBloc>(
-          create: (_) => AuthBloc(),
-        ),
+        BlocProvider<AuthBloc>(create: (_) => AuthBloc()),
         // Agregar más BLoCs globales aquí conforme se migren
       ],
       child: const MotoConnectApp(),
