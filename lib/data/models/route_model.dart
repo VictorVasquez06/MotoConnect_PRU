@@ -113,22 +113,18 @@ class RouteModel {
               : null,
       duracionMinutos: json['duracion_minutos'] as int?,
       imagenUrl: json['imagen_url'] as String?,
-      creatorId: json['creator_id'] as String? ?? json['usuario_id'] as String?,
-      creatorName: json['creator_name'] as String? ?? json['nombre_creador'] as String?,
-      estimatedDuration: json['estimated_duration'] != null
-          ? (json['estimated_duration'] as num).toDouble()
-          : json['duracion_minutos'] != null
-              ? (json['duracion_minutos'] as num) / 60.0
-              : null,
-      startPoint: json['start_point'] as String? ?? json['punto_inicio'] as String?,
-      endPoint: json['end_point'] as String? ?? json['punto_fin'] as String?,
-      roadType: json['road_type'] as String? ?? json['tipo_camino'] as String?,
-      scenicValue: json['scenic_value'] as int? ?? json['valor_escenico'] as int?,
-      waypoints: json['waypoints'] != null
-          ? List<Map<String, dynamic>>.from(json['waypoints'])
-          : json['puntos_interes'] != null
-              ? List<Map<String, dynamic>>.from(json['puntos_interes'])
-              : null,
+      creatorId: json['usuario_id'] as String?,
+      creatorName: json['creador_nombre'] as String?,
+      estimatedDuration: json['duracion_minutos'] != null
+          ? (json['duracion_minutos'] as num) / 60.0
+          : null,
+      startPoint: json['punto_inicio'] as String?,
+      endPoint: json['punto_fin'] as String?,
+      roadType: json['tipo_via'] as String?,
+      scenicValue: json['valor_paisajistico'] as int?,
+      waypoints: json['puntos_interes'] != null
+          ? List<Map<String, dynamic>>.from(json['puntos_interes'])
+          : null,
     );
   }
 
@@ -145,14 +141,12 @@ class RouteModel {
       'distancia_km': distanciaKm,
       'duracion_minutos': duracionMinutos,
       'imagen_url': imagenUrl,
-      'creator_id': creatorId,
-      'creator_name': creatorName,
-      'estimated_duration': estimatedDuration,
-      'start_point': startPoint,
-      'end_point': endPoint,
-      'road_type': roadType,
-      'scenic_value': scenicValue,
-      'waypoints': waypoints,
+      'creador_nombre': creatorName,
+      'punto_inicio': startPoint,
+      'punto_fin': endPoint,
+      'tipo_via': roadType,
+      'valor_paisajistico': scenicValue,
+      'puntos_interes': waypoints,
     };
   }
 

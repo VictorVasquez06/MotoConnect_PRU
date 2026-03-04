@@ -112,10 +112,10 @@ class TallerModel {
       rating: json['rating'] != null ? (json['rating'] as num).toDouble() : null,
       reviewsCount: json['reviews_count'] as int? ?? 0,
       isOpen: json['is_open'] as bool? ?? json['isOpen'] as bool?,
-      specialization: json['specialization'] as String? ?? json['especializacion'] as String?,
-      yearsExperience: json['years_experience'] as int? ?? json['anios_experiencia'] as int?,
-      description: json['description'] as String? ?? json['descripcion'] as String?,
-      services: json['services'] != null ? List<String>.from(json['services']) : json['servicios'] != null ? List<String>.from(json['servicios']) : null,
+      specialization: json['especializacion'] as String?,
+      yearsExperience: json['anios_experiencia'] as int?,
+      description: json['descripcion'] as String?,
+      services: json['servicios'] != null ? List<String>.from(json['servicios']) : null,
     );
   }
 
@@ -135,10 +135,10 @@ class TallerModel {
       'rating': rating,
       'reviews_count': reviewsCount,
       'is_open': isOpen,
-      'specialization': specialization,
-      'years_experience': yearsExperience,
-      'description': description,
-      'services': services,
+      'especializacion': specialization,
+      'anios_experiencia': yearsExperience,
+      'descripcion': description,
+      'servicios': services,
     };
   }
 

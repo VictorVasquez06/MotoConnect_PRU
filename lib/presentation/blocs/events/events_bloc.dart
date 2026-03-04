@@ -105,10 +105,9 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
     emit(state.copyWith(status: EventsStatus.processing));
 
     try {
-      await _supabase.from('event_participants').insert({
-        'event_id': event.eventId,
-        'user_id': userId,
-        'joined_at': DateTime.now().toIso8601String(),
+      await _supabase.from('participantes_eventos').insert({
+        'evento_id': event.eventId,
+        'usuario_id': userId,
       });
 
       // Recargar el evento para actualizar la lista de participantes
@@ -133,10 +132,10 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
 
     try {
       await _supabase
-          .from('event_participants')
+          .from('participantes_eventos')
           .delete()
-          .eq('event_id', event.eventId)
-          .eq('user_id', userId);
+          .eq('evento_id', event.eventId)
+          .eq('usuario_id', userId);
 
       // Recargar el evento para actualizar la lista de participantes
       add(EventDetailLoadRequested(event.eventId));
