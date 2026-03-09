@@ -99,7 +99,7 @@ class JoinEventUseCase {
       }
 
       // Validar que falte tiempo para el evento
-      final timeUntilEvent = event.date!.difference(DateTime.now());
+      final timeUntilEvent = event.date.difference(DateTime.now());
       if (timeUntilEvent.inHours < 2) {
         return const Left(
           'No puedes abandonar el evento con menos de 2 horas de anticipación',
@@ -127,7 +127,7 @@ class JoinEventUseCase {
     required String userId,
   }) {
     // Verificar si el evento ya pasó
-    if (event.date != null && event.date!.isBefore(DateTime.now())) {
+    if (event.date.isBefore(DateTime.now())) {
       return 'No puedes unirte a un evento que ya pasó';
     }
 

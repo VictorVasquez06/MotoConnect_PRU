@@ -180,7 +180,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   /// Abre la pantalla de rutas hacia una ubicación específica
-  void _openRouteToLocation(double lat, double lng, String name) {
+  void _openRouteToLocation(double lat, double lng, String? name) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -408,22 +408,24 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 fontWeight: FontWeight.bold,
               ),
         ),
-        const SizedBox(height: 12),
-        // Punto de Encuentro
-        _buildLocationCard(
-          icon: Icons.flag,
-          title: 'Punto de Encuentro',
-          location: _event!.puntoEncuentro,
-          latitude: _event!.puntoEncuentroLat,
-          longitude: _event!.puntoEncuentroLng,
-          onVerRuta: _event!.puntoEncuentroLat != null && _event!.puntoEncuentroLng != null
-              ? () => _openRouteToLocation(
-                    _event!.puntoEncuentroLat!,
-                    _event!.puntoEncuentroLng!,
-                    _event!.puntoEncuentro,
-                  )
-              : null,
-        ),
+        // Punto de Encuentro (opcional)
+        if (_event!.puntoEncuentro != null && _event!.puntoEncuentro!.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildLocationCard(
+            icon: Icons.flag,
+            title: 'Punto de Encuentro',
+            location: _event!.puntoEncuentro,
+            latitude: _event!.puntoEncuentroLat,
+            longitude: _event!.puntoEncuentroLng,
+            onVerRuta: _event!.puntoEncuentroLat != null && _event!.puntoEncuentroLng != null
+                ? () => _openRouteToLocation(
+                      _event!.puntoEncuentroLat!,
+                      _event!.puntoEncuentroLng!,
+                      _event!.puntoEncuentro,
+                    )
+                : null,
+          ),
+        ],
         // Destino
         if (_event!.destino != null && _event!.destino!.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -449,7 +451,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Widget _buildLocationCard({
     required IconData icon,
     required String title,
-    required String location,
+    required String? location,
     required double? latitude,
     required double? longitude,
     required VoidCallback? onVerRuta,
@@ -479,7 +481,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        location,
+                        location ?? '',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,

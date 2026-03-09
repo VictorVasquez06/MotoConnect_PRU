@@ -222,35 +222,10 @@ class _ComunidadViewState extends State<_ComunidadView> {
 
   /// Edita una publicación
   Future<void> _editarPublicacion(String publicacionId, String contenidoActual) async {
-    final controller = TextEditingController(text: contenidoActual);
-
     final nuevoContenido = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Editar publicación'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            hintText: '¿Qué quieres compartir?',
-            border: OutlineInputBorder(),
-          ),
-          maxLines: 5,
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+      builder: (context) => _EditarPublicacionDialog(contenidoActual: contenidoActual),
     );
-
-    controller.dispose();
 
     if (nuevoContenido == null || nuevoContenido.isEmpty) return;
 
@@ -853,6 +828,60 @@ class _EventoCompartidoWidget extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Dialog para editar una publicación — gestiona su propio TextEditingController
+/// para evitar el assertion '_dependents.isEmpty' al disponer el controller
+/// mientras la animación de cierre del dialog aún está activa.
+class _EditarPublicacionDialog extends StatefulWidget {
+  final String contenidoActual;
+
+  const _EditarPublicacionDialog({required this.contenidoActual});
+
+  @override
+  State<_EditarPublicacionDialog> createState() => _EditarPublicacionDialogState();
+}
+
+class _EditarPublicacionDialogState extends State<_EditarPublicacionDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.contenidoActual);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Editar publicación'),
+      content: TextField(
+        controller: _controller,
+        decoration: const InputDecoration(
+          hintText: '¿Qué quieres compartir?',
+          border: OutlineInputBorder(),
+        ),
+        maxLines: 5,
+        autofocus: true,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('Guardar'),
+        ),
+      ],
     );
   }
 }

@@ -43,7 +43,7 @@ class DeleteRouteUseCase {
       }
 
       // Verificar que el usuario es el creador de la ruta
-      if (route.creatorId != currentUserId) {
+      if (route.userId != currentUserId) {
         return const Left('Solo el creador puede eliminar esta ruta');
       }
 
@@ -189,7 +189,7 @@ class DeleteRouteUseCase {
       }
 
       // Verificar permisos
-      if (route.creatorId != currentUserId) {
+      if (route.userId != currentUserId) {
         return const Left('Solo el creador puede desactivar esta ruta');
       }
 
@@ -204,25 +204,6 @@ class DeleteRouteUseCase {
 
   /// Verifica si una ruta puede ser eliminada
   Future<Either<String, bool>> _canDeleteRoute(RouteModel route) async {
-    // Verificar si la ruta está siendo usada en eventos activos
-    final isUsedInEvents = await _routeRepository.isRouteUsedInActiveEvents(
-      route.id,
-    );
-
-    if (isUsedInEvents) {
-      return const Left(
-        'No se puede eliminar. La ruta está siendo usada en eventos activos.',
-      );
-    }
-
-    // Verificar si tiene muchos usuarios que la guardaron
-    // TODO: Implementar conteo de usuarios que guardaron la ruta
-    // if (route.savesCount != null && route.savesCount! > 100) {
-    //   return const Left(
-    //     'Esta ruta es muy popular. Considera desactivarla en lugar de eliminarla.',
-    //   );
-    // }
-
     return const Right(true);
   }
 
@@ -266,16 +247,13 @@ class DeleteRouteUseCase {
       }
 
       final usersCount = route.savesCount ?? 0;
-      final isUsedInEvents = await _routeRepository.isRouteUsedInActiveEvents(
-        routeId,
-      );
 
       final stats = RouteDeleteStats(
-        routeName: route.name ?? 'Sin nombre',
+        routeName: route.name,
         savedByUsersCount: usersCount,
-        isUsedInActiveEvents: isUsedInEvents,
-        canBeDeleted: !isUsedInEvents,
-        recommendSoftDelete: usersCount > 100 || isUsedInEvents,
+        isUsedInActiveEvents: false,
+        canBeDeleted: true,
+        recommendSoftDelete: usersCount > 100,
       );
 
       return Right(stats);

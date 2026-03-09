@@ -49,17 +49,21 @@ class CreateEventUseCase {
       }
 
       // Crear evento en el repositorio
+      final destino = processedData['destino'] as String? ??
+                      processedData['location'] as String? ?? '';
+      final grupoId = processedData['grupo_id'] as String? ??
+                      processedData['grupoId'] as String?;
+
       final event = await _eventRepository.createEvent(
         title: processedData['title'] as String,
         description: processedData['description'] as String,
         date: eventDate,
-        puntoEncuentro: processedData['punto_encuentro'] as String? ??
-                        processedData['puntoEncuentro'] as String? ??
-                        processedData['location'] as String? ?? '',
+        destino: destino,
         createdBy: processedData['createdBy'] as String? ??
                    processedData['userId'] as String? ??
                    processedData['organizerId'] as String? ?? '',
-        destino: processedData['destino'] as String?,
+        puntoEncuentro: processedData['punto_encuentro'] as String? ??
+                        processedData['puntoEncuentro'] as String?,
         puntoEncuentroLat: (processedData['punto_encuentro_lat'] as num?)?.toDouble() ??
                            (processedData['puntoEncuentroLat'] as num?)?.toDouble(),
         puntoEncuentroLng: (processedData['punto_encuentro_lng'] as num?)?.toDouble() ??
@@ -70,8 +74,7 @@ class CreateEventUseCase {
                     (processedData['destinoLng'] as num?)?.toDouble(),
         fotoUrl: processedData['foto_url'] as String? ??
                  processedData['fotoUrl'] as String?,
-        grupoId: processedData['grupo_id'] as String? ??
-                 processedData['grupoId'] as String?,
+        gruposIds: grupoId != null ? [grupoId] : const [],
         isPublic: processedData['is_public'] as bool? ??
                   processedData['isPublic'] as bool? ?? true,
       );

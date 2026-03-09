@@ -17,9 +17,6 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
   String _selectedDifficulty = 'Media';
   String _selectedRoadType = 'Mixto';
   int _scenicValue = 3;
-  double _estimatedDistance = 0.0;
-  int _estimatedDuration = 0;
-
   final List<Map<String, dynamic>> _waypoints = [];
 
   @override
@@ -193,11 +190,6 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.number,
-                onChanged: (value) {
-                  setState(() {
-                    _estimatedDistance = double.tryParse(value) ?? 0.0;
-                  });
-                },
                 validator: (value) {
                   if (value == null || value.isEmpty) {
                     return 'Requerido';
@@ -218,11 +210,6 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.number,
-                onChanged: (value) {
-                  setState(() {
-                    _estimatedDuration = int.tryParse(value) ?? 0;
-                  });
-                },
                 validator: (value) {
                   if (value == null || value.isEmpty) {
                     return 'Requerido';

@@ -1064,7 +1064,7 @@ class GrupoRepository {
           }
 
           debugPrint('📡 Stream: Ruta encontrada para sesión $sesionId');
-          return rutasSesion.first as Map<String, dynamic>;
+          return rutasSesion.first;
         });
   }
 

@@ -117,12 +117,14 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
           appBar: AppBar(title: const Text('Mi Perfil')),
           body: isLoading && state.nombre.isEmpty
               ? const Center(child: CircularProgressIndicator())
-              : Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Form(
-                    key: _formKey,
-                    child: ListView(
-                      children: [
+              : Form(
+                  key: _formKey,
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      16, 16, 16,
+                      MediaQuery.of(context).padding.bottom + 16,
+                    ),
+                    children: [
                         _buildAvatarSection(state),
                         const SizedBox(height: 24),
                         _buildNombreField(),
@@ -146,7 +148,6 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
                       ],
                     ),
                   ),
-                ),
         );
       },
     );

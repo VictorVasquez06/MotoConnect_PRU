@@ -2322,7 +2322,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 // ========================================
 
 class _IniciarRutaDialog extends StatefulWidget {
-  const _IniciarRutaDialog({super.key});
+  const _IniciarRutaDialog();
 
   @override
   State<_IniciarRutaDialog> createState() => _IniciarRutaDialogState();

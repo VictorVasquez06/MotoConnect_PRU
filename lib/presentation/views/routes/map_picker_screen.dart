@@ -328,7 +328,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 children: [
                   TextField(
                     controller: _searchController,
-                    style: const TextStyle(color: Colors.black),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                     decoration: InputDecoration(
                       hintText: "Buscar dirección o lugar...",
                       prefixIcon: const Icon(Icons.search),

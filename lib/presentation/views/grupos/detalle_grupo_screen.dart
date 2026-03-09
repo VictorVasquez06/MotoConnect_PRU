@@ -247,7 +247,7 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
           _buildGrupoInfo(),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).padding.bottom + 16),
               itemCount: _miembros.length,
               itemBuilder: (context, index) {
                 final miembro = _miembros[index];
@@ -525,7 +525,7 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
     return RefreshIndicator(
       onRefresh: _cargarDatos,
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).padding.bottom + 80),
         itemCount: _sesionesActivas.length,
         itemBuilder: (context, index) {
           final sesion = _sesionesActivas[index];

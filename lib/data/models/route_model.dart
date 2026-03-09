@@ -38,12 +38,6 @@ class RouteModel {
   /// URL de la imagen asociada (opcional)
   final String? imagenUrl;
 
-  /// ID del creador de la ruta (alias de userId)
-  final String? creatorId;
-
-  /// Nombre del creador de la ruta
-  final String? creatorName;
-
   /// Duración estimada en horas (alias de duracionMinutos)
   final double? estimatedDuration;
 
@@ -73,8 +67,6 @@ class RouteModel {
     this.distanciaKm,
     this.duracionMinutos,
     this.imagenUrl,
-    this.creatorId,
-    this.creatorName,
     this.estimatedDuration,
     this.startPoint,
     this.endPoint,
@@ -113,8 +105,6 @@ class RouteModel {
               : null,
       duracionMinutos: json['duracion_minutos'] as int?,
       imagenUrl: json['imagen_url'] as String?,
-      creatorId: json['usuario_id'] as String?,
-      creatorName: json['creador_nombre'] as String?,
       estimatedDuration: json['duracion_minutos'] != null
           ? (json['duracion_minutos'] as num) / 60.0
           : null,
@@ -141,7 +131,6 @@ class RouteModel {
       'distancia_km': distanciaKm,
       'duracion_minutos': duracionMinutos,
       'imagen_url': imagenUrl,
-      'creador_nombre': creatorName,
       'punto_inicio': startPoint,
       'punto_fin': endPoint,
       'tipo_via': roadType,
@@ -161,8 +150,6 @@ class RouteModel {
     double? distanciaKm,
     int? duracionMinutos,
     String? imagenUrl,
-    String? creatorId,
-    String? creatorName,
     double? estimatedDuration,
     String? startPoint,
     String? endPoint,
@@ -180,8 +167,6 @@ class RouteModel {
       distanciaKm: distanciaKm ?? this.distanciaKm,
       duracionMinutos: duracionMinutos ?? this.duracionMinutos,
       imagenUrl: imagenUrl ?? this.imagenUrl,
-      creatorId: creatorId ?? this.creatorId,
-      creatorName: creatorName ?? this.creatorName,
       estimatedDuration: estimatedDuration ?? this.estimatedDuration,
       startPoint: startPoint ?? this.startPoint,
       endPoint: endPoint ?? this.endPoint,
@@ -200,6 +185,5 @@ class RouteModel {
   /// Propiedades calculadas o por defecto
   double? get rating => null; // TODO: Implementar sistema de calificaciones
   int? get savesCount => null; // TODO: Implementar conteo de guardados
-  String? get difficulty => null; // TODO: Implementar dificultad
   String? get type => null; // TODO: Implementar tipo de ruta
 }

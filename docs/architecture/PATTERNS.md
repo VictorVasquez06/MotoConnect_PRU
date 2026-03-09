@@ -1,607 +1,247 @@
-# Patrones de Diseño en MotoConnect
+# Patrones y Convenciones — MotoConnect
 
-Este documento describe los patrones de diseño implementados en MotoConnect y cómo se utilizan.
+## 1. BLoC Pattern
 
-## 1. BLoC Pattern (Business Logic Component)
+Todos los BLoCs siguen la estructura `Event → BLoC → State`:
 
-### Descripción
-BLoC es el patrón principal de gestión de estado en MotoConnect. Separa la lógica de negocio de la interfaz de usuario mediante un flujo unidireccional de datos.
-
-### Flujo
-```
-Events → BLoC → States → UI
-```
-
-### Componentes
-- **Events**: Acciones que el usuario o sistema desencadena
-- **States**: Estados inmutables que representa la UI
-- **BLoC**: Procesa eventos y emite nuevos estados
-
-### Ejemplo: AuthBloc
-
-**Events** (`auth_event.dart`):
 ```dart
-sealed class AuthEvent extends Equatable {
-  const AuthEvent();
-  @override
-  List<Object?> get props => [];
-}
+// Evento
+class EventosLoadRequested extends EventosEvent {}
 
-class AuthCheckRequested extends AuthEvent {
-  const AuthCheckRequested();
-}
-
-class AuthLoginSucceeded extends AuthEvent {
-  const AuthLoginSucceeded();
-}
-
-class AuthLogoutRequested extends AuthEvent {
-  const AuthLogoutRequested();
-}
-```
-
-**States** (`auth_state.dart`):
-```dart
-enum AuthStatus { unknown, authenticated, unauthenticated }
-
-class AuthState extends Equatable {
-  final AuthStatus status;
-
-  const AuthState._({this.status = AuthStatus.unknown});
-
-  const AuthState.unknown() : this._();
-  const AuthState.authenticated() : this._(status: AuthStatus.authenticated);
-  const AuthState.unauthenticated() : this._(status: AuthStatus.unauthenticated);
-
-  @override
-  List<Object?> get props => [status];
-}
-```
-
-**BLoC** (`auth_bloc.dart`):
-```dart
-class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  final AuthRepository _authRepository;
-
-  AuthBloc({AuthRepository? authRepository})
-      : _authRepository = authRepository ?? AuthRepository(),
-        super(const AuthState.unknown()) {
-    on<AuthCheckRequested>(_onAuthCheckRequested);
-    on<AuthLoginSucceeded>(_onAuthLoginSucceeded);
-    on<AuthLogoutRequested>(_onAuthLogoutRequested);
+// BLoC
+class EventosBloc extends Bloc<EventosEvent, EventosState> {
+  EventosBloc(this._getEventsUseCase) : super(EventosState.initial()) {
+    on<EventosLoadRequested>(_onLoad);
   }
 
-  Future<void> _onAuthCheckRequested(
-    AuthCheckRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    final isAuthenticated = await _authRepository.isAuthenticated();
-    if (isAuthenticated) {
-      emit(const AuthState.authenticated());
-    } else {
-      emit(const AuthState.unauthenticated());
-    }
-  }
-}
-```
-
-**Uso en UI**:
-```dart
-// Proporcionar BLoC
-BlocProvider<AuthBloc>(
-  create: (_) => AuthBloc(),
-  child: const MyApp(),
-)
-
-// Escuchar estados
-BlocListener<AuthBloc, AuthState>(
-  listener: (context, state) {
-    if (state.status == AuthStatus.authenticated) {
-      Navigator.pushReplacementNamed(context, '/home');
-    }
-  },
-)
-
-// Construir UI basada en estado
-BlocBuilder<AuthBloc, AuthState>(
-  builder: (context, state) {
-    switch (state.status) {
-      case AuthStatus.authenticated:
-        return HomeScreen();
-      case AuthStatus.unauthenticated:
-        return LoginScreen();
-      default:
-        return SplashScreen();
-    }
-  },
-)
-
-// Disparar eventos
-context.read<AuthBloc>().add(const AuthLogoutRequested());
-```
-
-### BLoCs en MotoConnect
-
-| BLoC | Ubicación | Responsabilidad |
-|------|-----------|-----------------|
-| AuthBloc | `blocs/auth/auth/` | Estado global de autenticación |
-| LoginBloc | `blocs/auth/login/` | Proceso de login |
-| HomeBloc | `blocs/home/` | Estado del dashboard |
-| RoutesBloc | `blocs/routes/` | Gestión de rutas |
-| NavigationBloc | `blocs/routes/navigation/` | Navegación turn-by-turn |
-| SavedRoutesBloc | `blocs/routes/saved_routes/` | Rutas guardadas |
-| EventsBloc | `blocs/events/` | Eventos |
-| CommunityBloc | `blocs/community/` | Posts y comunidad |
-| TalleresBloc | `blocs/talleres/` | Talleres |
-| ProfileBloc | `blocs/profile/` | Perfil de usuario |
-
----
-
-## 2. Repository Pattern
-
-### Descripción
-El patrón Repository abstrae la fuente de datos del resto de la aplicación. Proporciona una API limpia para acceder a datos sin importar de dónde provienen.
-
-### Beneficios
-- Abstrae la fuente de datos (API, local, cache)
-- Facilita testing con mocks
-- Permite cambiar implementación sin afectar BLoCs/UseCases
-- Centraliza la lógica de acceso a datos
-
-### Estructura
-```
-BLoC/UseCase → Repository → API Service → External Source
-                         → Local Service → SQLite/SharedPrefs
-                         → Cache Service → Memory
-```
-
-### Ejemplo: AuthRepository
-
-```dart
-class AuthRepository {
-  final AuthApiService _apiService;
-
-  AuthRepository({AuthApiService? apiService})
-      : _apiService = apiService ?? AuthApiService();
-
-  Future<bool> isAuthenticated() async {
+  Future<void> _onLoad(EventosLoadRequested event, Emitter<EventosState> emit) async {
+    emit(state.copyWith(status: EventosStatus.loading));
     try {
-      final user = await _apiService.getCurrentUser();
-      return user != null;
+      final eventos = await _getEventsUseCase.getUpcoming();
+      emit(state.copyWith(status: EventosStatus.loaded, eventos: eventos));
     } catch (e) {
-      return false;
+      emit(state.copyWith(status: EventosStatus.error, errorMessage: e.toString()));
     }
   }
-
-  Future<UserModel> signIn({
-    required String email,
-    required String password,
-  }) async {
-    try {
-      return await _apiService.signIn(email: email, password: password);
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  Future<UserModel> signUp({
-    required String email,
-    required String password,
-    required String nombre,
-  }) async {
-    return await _apiService.signUp(
-      email: email,
-      password: password,
-      nombre: nombre,
-    );
-  }
-
-  Future<void> signOut() async {
-    await _apiService.signOut();
-  }
-
-  Future<UserModel?> getCurrentUser() async {
-    try {
-      return await _apiService.getCurrentUser();
-    } catch (e) {
-      return null;
-    }
-  }
-
-  Future<UserModel> signInWithGoogle() async {
-    return await _apiService.signInWithGoogle();
-  }
-}
-```
-
-### Repositorios en MotoConnect
-
-| Repositorio | Servicio API | Descripción |
-|-------------|--------------|-------------|
-| AuthRepository | AuthApiService | Autenticación y sesión |
-| UserRepository | UserApiService | Perfil de usuario |
-| RouteRepository | RouteApiService | CRUD de rutas |
-| EventRepository | EventApiService | CRUD de eventos |
-| PostRepository | PostApiService | Posts de comunidad |
-| TallerRepository | TallerApiService | Talleres mecánicos |
-| NavigationRepository | Google Services | Navegación |
-| GrupoRepository | - | Grupos de ruta |
-
----
-
-## 3. Singleton Pattern
-
-### Descripción
-El patrón Singleton asegura que una clase tenga solo una instancia y proporciona un punto de acceso global a ella.
-
-### Uso en MotoConnect
-Se utiliza principalmente para configuraciones y clientes que deben ser únicos:
-
-### Ejemplo: SupabaseConfig
-
-```dart
-class SupabaseConfig {
-  // Instancia única
-  static SupabaseClient? _instance;
-
-  // Constructor privado para prevenir instanciación directa
-  SupabaseConfig._();
-
-  // Getter para obtener la instancia
-  static SupabaseClient get client {
-    if (_instance == null) {
-      throw Exception(
-        'Supabase no ha sido inicializado. '
-        'Llama a SupabaseConfig.initialize() primero.',
-      );
-    }
-    return _instance!;
-  }
-
-  // Método de inicialización
-  static Future<void> initialize({
-    required String url,
-    required String anonKey,
-  }) async {
-    await Supabase.initialize(
-      url: url,
-      anonKey: anonKey,
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.pkce,
-      ),
-    );
-    _instance = Supabase.instance.client;
-  }
-
-  // Verificar si está inicializado
-  static bool get isInitialized => _instance != null;
-}
-```
-
-### Uso:
-```dart
-// En main.dart
-await SupabaseConfig.initialize(
-  url: 'https://xxx.supabase.co',
-  anonKey: 'xxx',
-);
-
-// En cualquier parte de la app
-final supabase = SupabaseConfig.client;
-```
-
----
-
-## 4. Dependency Injection (DI)
-
-### Descripción
-La Inyección de Dependencias es un patrón donde las dependencias de un objeto se proporcionan externamente en lugar de crearlas internamente.
-
-### Beneficios
-- Facilita testing (inyectar mocks)
-- Desacopla componentes
-- Mejora la flexibilidad y mantenibilidad
-
-### Implementación en MotoConnect
-
-#### Constructor Injection
-Las dependencias se pasan a través del constructor:
-
-```dart
-class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  final AuthRepository _authRepository;
-
-  // Inyección con valor por defecto
-  AuthBloc({AuthRepository? authRepository})
-      : _authRepository = authRepository ?? AuthRepository(),
-        super(const AuthState.unknown());
-}
-```
-
-```dart
-class AuthRepository {
-  final AuthApiService _apiService;
-
-  // Inyección opcional
-  AuthRepository({AuthApiService? apiService})
-      : _apiService = apiService ?? AuthApiService();
-}
-```
-
-#### BlocProvider para Inyección en UI
-```dart
-// En main.dart
-MultiBlocProvider(
-  providers: [
-    BlocProvider<AuthBloc>(
-      create: (_) => AuthBloc(),
-    ),
-    BlocProvider<HomeBloc>(
-      create: (context) => HomeBloc(
-        userRepository: UserRepository(),
-      ),
-    ),
-  ],
-  child: const MotoConnectApp(),
-)
-```
-
-#### Testing con DI
-```dart
-// Mock del repositorio
-class MockAuthRepository extends Mock implements AuthRepository {}
-
-void main() {
-  late AuthBloc authBloc;
-  late MockAuthRepository mockAuthRepository;
-
-  setUp(() {
-    mockAuthRepository = MockAuthRepository();
-    authBloc = AuthBloc(authRepository: mockAuthRepository);
-  });
-
-  test('emits authenticated when login succeeds', () async {
-    when(() => mockAuthRepository.isAuthenticated())
-        .thenAnswer((_) async => true);
-
-    authBloc.add(const AuthCheckRequested());
-
-    await expectLater(
-      authBloc.stream,
-      emits(const AuthState.authenticated()),
-    );
-  });
-}
-```
-
----
-
-## 5. Use Case Pattern
-
-### Descripción
-Los Use Cases (o Interactors) encapsulan una única operación de negocio. Representan acciones específicas que el usuario puede realizar.
-
-### Beneficios
-- Un Use Case = Una acción de negocio
-- Reutilizables en diferentes BLoCs
-- Facilita testing de lógica de negocio
-- Documenta las capacidades del sistema
-
-### Estructura
-```dart
-abstract class UseCase<Type, Params> {
-  Future<Type> call(Params params);
-}
-```
-
-### Ejemplo: LoginUseCase
-
-```dart
-class LoginParams {
-  final String email;
-  final String password;
-
-  LoginParams({required this.email, required this.password});
 }
 
-class LoginUseCase {
-  final AuthRepository _repository;
-
-  LoginUseCase(this._repository);
-
-  Future<UserModel> call(LoginParams params) async {
-    // Validaciones de negocio
-    if (params.email.isEmpty || params.password.isEmpty) {
-      throw ValidationException('Email y contraseña son requeridos');
-    }
-
-    // Lógica de negocio
-    return await _repository.signIn(
-      email: params.email,
-      password: params.password,
-    );
-  }
-}
-```
-
-### Use Cases por Módulo
-
-#### Auth
-- `LoginUseCase`
-- `RegisterUseCase`
-- `LogoutUseCase`
-- `CheckAuthStatusUseCase`
-
-#### Routes
-- `GetRoutesUseCase`
-- `GetSavedRoutesUseCase`
-- `SaveRouteUseCase`
-- `DeleteRouteUseCase`
-
-#### Navigation
-- `StartNavigationUseCase`
-- `UpdateNavigationProgressUseCase`
-- `PauseNavigationUseCase`
-- `ResumeNavigationUseCase`
-- `EndNavigationUseCase`
-- `RecalculateRouteUseCase`
-
-#### Events
-- `GetEventsUseCase`
-- `GetEventDetailsUseCase`
-- `CreateEventUseCase`
-- `JoinEventUseCase`
-
-#### Community
-- `GetPostsUseCase`
-- `CreatePostUseCase`
-- `LikePostUseCase`
-- `CommentPostUseCase`
-
-#### Talleres
-- `GetTalleresUseCase`
-- `GetTallerDetailsUseCase`
-- `RateTallerUseCase`
-
----
-
-## 6. Factory Pattern
-
-### Descripción
-El patrón Factory proporciona una forma de crear objetos sin exponer la lógica de creación.
-
-### Uso en Modelos
-Los modelos utilizan factory constructors para crear instancias desde JSON:
-
-```dart
-class UserModel {
-  final String id;
-  final String email;
-  final String nombre;
-  final String? avatarUrl;
-  final String? modeloMoto;
-
-  UserModel({
-    required this.id,
-    required this.email,
-    required this.nombre,
-    this.avatarUrl,
-    this.modeloMoto,
-  });
-
-  // Factory constructor desde JSON
-  factory UserModel.fromJson(Map<String, dynamic> json) {
-    return UserModel(
-      id: json['id'] as String,
-      email: json['email'] as String,
-      nombre: json['nombre'] as String,
-      avatarUrl: json['avatar_url'] as String?,
-      modeloMoto: json['modelo_moto'] as String?,
-    );
-  }
-
-  // Conversión a JSON
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'email': email,
-      'nombre': nombre,
-      'avatar_url': avatarUrl,
-      'modelo_moto': modeloMoto,
-    };
-  }
-
-  // Factory para crear copia con modificaciones
-  UserModel copyWith({
-    String? nombre,
-    String? avatarUrl,
-    String? modeloMoto,
-  }) {
-    return UserModel(
-      id: id,
-      email: email,
-      nombre: nombre ?? this.nombre,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
-      modeloMoto: modeloMoto ?? this.modeloMoto,
-    );
-  }
-}
-```
-
----
-
-## 7. Observer Pattern
-
-### Descripción
-BLoC utiliza internamente el patrón Observer mediante Streams. Los widgets se suscriben a los estados del BLoC y reaccionan a cambios.
-
-### Implementación
-```dart
-// El BLoC emite estados (Observable)
-class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
+// Estado
+class EventosState extends Equatable {
+  final EventosStatus status;
+  final List<EventModel> eventos;
+  final String? errorMessage;
   // ...
+  EventosState copyWith({...}) => EventosState(...);
+}
+```
 
-  void _onUpdateProgress(...) {
-    // Emitir nuevo estado notifica a todos los observers
-    emit(NavigationInProgress(progress: newProgress));
+**Reglas:**
+- Los estados extienden `Equatable` para comparación eficiente
+- Siempre usar `copyWith` para emitir estados nuevos
+- Un solo tipo de estado con `status` enum (no múltiples clases de estado)
+
+---
+
+## 2. Modelos de Datos
+
+Todos los modelos son inmutables con el patrón estándar:
+
+```dart
+class EventModel {
+  final String id;
+  final String titulo;
+  final DateTime fecha;  // non-null, siempre requerido
+  final String? descripcion;  // nullable solo si puede ser null en BD
+
+  const EventModel({required this.id, required this.titulo, required this.fecha, this.descripcion});
+
+  factory EventModel.fromJson(Map<String, dynamic> json) => EventModel(
+    id: json['id'] as String,
+    titulo: json['titulo'] as String,
+    fecha: DateTime.parse(json['fecha_hora'] as String),
+    descripcion: json['descripcion'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {'id': id, 'titulo': titulo, ...};
+
+  EventModel copyWith({String? id, String? titulo, ...}) => EventModel(
+    id: id ?? this.id,
+    titulo: titulo ?? this.titulo,
+  );
+}
+```
+
+**Reglas:**
+- Campos `NOT NULL` en la BD → tipo no-nullable en Dart
+- Campos nullable en BD → tipo nullable en Dart (`String?`)
+- No usar `null-aware operators` en campos no-nullables (`?.`, `??`, `!`)
+- Getters de conveniencia para aliases de campo (ej: `String get name => nombreRuta`)
+
+---
+
+## 3. Repositorios
+
+Los repositorios solo delegan — no contienen lógica de negocio:
+
+```dart
+class EventRepository {
+  final EventApiService _apiService;
+  EventRepository(this._apiService);
+
+  Future<List<EventModel>> getUpcomingEvents() => _apiService.getUpcomingEvents();
+  Future<EventModel?> getEventById(String id) => _apiService.getEventById(id);
+  Future<void> createEvent(Map<String, dynamic> data) => _apiService.createEvent(data);
+}
+```
+
+---
+
+## 4. Use Cases
+
+Los Use Cases contienen la lógica de negocio y validan entradas:
+
+```dart
+class CreateEventUseCase {
+  final EventRepository _eventRepository;
+  final UserRepository _userRepository;
+
+  Future<Either<String, EventModel>> execute({required String titulo, ...}) async {
+    // 1. Validar
+    if (titulo.trim().isEmpty) return const Left('El título es requerido');
+
+    // 2. Obtener contexto (usuario actual)
+    final userId = await _getCurrentUserId();
+    if (userId == null) return const Left('Usuario no autenticado');
+
+    // 3. Ejecutar
+    try {
+      final event = await _eventRepository.createEvent({...});
+      return Right(event);
+    } catch (e) {
+      return Left('Error: $e');
+    }
   }
 }
+```
 
-// Los widgets observan los estados
-BlocBuilder<NavigationBloc, NavigationState>(
-  builder: (context, state) {
-    if (state is NavigationInProgress) {
-      return NavigationActiveWidget(progress: state.progress);
-    }
-    return InitialWidget();
+**Patrón `Either<String, T>`** (con `dartz`): se usa en use cases que pueden fallar con mensajes de error legibles. Otros use cases simplemente lanzan excepciones que el BLoC captura.
+
+---
+
+## 5. Pantallas con BLoC
+
+```dart
+class EventosScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => EventosBloc(GetEventsUseCase(EventRepository(EventApiService())))
+        ..add(EventosLoadRequested()),
+      child: BlocBuilder<EventosBloc, EventosState>(
+        builder: (context, state) {
+          if (state.status == EventosStatus.loading) return const CircularProgressIndicator();
+          if (state.status == EventosStatus.error) return Text(state.errorMessage ?? 'Error');
+          return ListView(children: state.eventos.map((e) => EventCard(e)).toList());
+        },
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 6. Supabase Realtime (Sesiones en Vivo)
+
+Las pantallas que usan Supabase Realtime (streams) usan `StatefulWidget` con suscripciones directas:
+
+```dart
+class _MapaCompartidoState extends State<MapaCompartidoScreen> {
+  RealtimeChannel? _channel;
+
+  @override
+  void initState() {
+    super.initState();
+    _channel = supabase
+      .channel('ubicaciones:${widget.sesionId}')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'ubicaciones_tiempo_real',
+        filter: PostgresChangeFilter(type: FilterType.eq, column: 'sesion_id', value: widget.sesionId),
+        callback: (payload) => setState(() => _actualizarMarcador(payload)),
+      )
+      .subscribe();
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
+  }
+}
+```
+
+---
+
+## 7. Constantes en lugar de Strings Mágicos
+
+```dart
+// CORRECTO
+supabase.from(ApiConstants.eventsTable).select();
+Navigator.pushNamed(context, RouteConstants.events);
+
+// INCORRECTO
+supabase.from('eventos').select();
+Navigator.pushNamed(context, '/eventos');
+```
+
+---
+
+## 8. Navegación Nombrada
+
+Todas las rutas están registradas en `main.dart` y sus nombres en `RouteConstants`:
+
+```dart
+// Navegar con argumentos
+Navigator.pushNamed(context, '/evento-detalle', arguments: eventId);
+
+// Recibir argumentos
+final eventId = ModalRoute.of(context)!.settings.arguments as String;
+```
+
+---
+
+## 9. Manejo de Errores en Pantalla
+
+```dart
+BlocListener<EventosBloc, EventosState>(
+  listenWhen: (prev, curr) => curr.status == EventosStatus.error,
+  listener: (context, state) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(state.errorMessage ?? 'Error desconocido')),
+    );
   },
+  child: ...,
 )
 ```
 
 ---
 
-## 8. Strategy Pattern
+## 10. Ciclo de Vida de Controladores en Diálogos
 
-### Descripción
-El patrón Strategy permite definir una familia de algoritmos, encapsularlos y hacerlos intercambiables.
+Los `TextEditingController` deben pertenecer al `StatefulWidget` que los usa, nunca crearlos fuera y pasarlos al diálogo:
 
-### Uso: Servicios de Navegación
 ```dart
-abstract class DirectionsService {
-  Future<DirectionsResponse> getDirections(LatLng origin, LatLng destination);
-}
+// CORRECTO — el diálogo es dueño del controller
+class _EditarPublicacionDialog extends StatefulWidget {...}
+class _EditarPublicacionDialogState extends State<_EditarPublicacionDialog> {
+  late final TextEditingController _controller;
 
-class GoogleDirectionsService implements DirectionsService {
   @override
-  Future<DirectionsResponse> getDirections(LatLng origin, LatLng destination) {
-    // Implementación con Google Directions API
-  }
-}
+  void initState() { super.initState(); _controller = TextEditingController(text: widget.contenido); }
 
-// Potencial implementación alternativa
-class MapboxDirectionsService implements DirectionsService {
   @override
-  Future<DirectionsResponse> getDirections(LatLng origin, LatLng destination) {
-    // Implementación con Mapbox API
-  }
+  void dispose() { _controller.dispose(); super.dispose(); }
 }
 ```
-
----
-
-## Resumen de Patrones
-
-| Patrón | Uso Principal | Ubicación |
-|--------|---------------|-----------|
-| BLoC | Gestión de estado | `presentation/blocs/` |
-| Repository | Abstracción de datos | `data/repositories/` |
-| Singleton | Configuraciones únicas | `core/config/` |
-| DI | Testing y flexibilidad | Constructores |
-| Use Case | Lógica de negocio | `domain/usecases/` |
-| Factory | Creación de modelos | `data/models/` |
-| Observer | Reactividad UI | BLoC + Widgets |
-| Strategy | Algoritmos intercambiables | Services |
-
----
-
-*Para ver cómo estos patrones interactúan, consulta [ARCHITECTURE.md](./ARCHITECTURE.md).*

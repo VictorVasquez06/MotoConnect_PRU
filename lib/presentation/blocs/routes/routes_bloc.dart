@@ -110,6 +110,13 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
         userMarker: userMarker,
         clearError: true,
       ));
+
+      // Si ya hay un destino marcado pero la ruta no fue calculada aún
+      // (ocurre cuando destinoInicial llega antes de obtener la ubicación),
+      // calcular la ruta automáticamente ahora que tenemos posición.
+      if (state.searchedMarker != null && state.polylineCoordinates.isEmpty) {
+        add(RoutesCalculateRequested(state.searchedMarker!.position));
+      }
     } catch (e) {
       emit(state.copyWith(
         status: RoutesStatus.error,
@@ -245,9 +252,8 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
     Emitter<RoutesState> emit,
   ) async {
     if (state.currentPosition == null) {
-      emit(state.copyWith(
-        errorMessage: 'No se ha obtenido tu ubicación',
-      ));
+      // Ubicación aún no disponible; _onUserLocationRequested
+      // reintentará automáticamente cuando el GPS responda.
       return;
     }
 

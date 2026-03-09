@@ -109,19 +109,16 @@ class _RutasViewState extends State<_RutasView> {
       if (mounted) {
         context.read<RoutesBloc>().add(const RoutesUserLocationRequested());
 
-        // Si hay un destino inicial, establecerlo después de obtener ubicación
+        // Si hay un destino inicial, establecerlo inmediatamente.
+        // El BLoC calculará la ruta en cuanto la ubicación esté disponible.
         if (widget.destinoInicial != null) {
-          Future.delayed(const Duration(milliseconds: 500), () {
-            if (mounted) {
-              context.read<RoutesBloc>().add(RoutesDestinationSet(
-                destination: widget.destinoInicial!,
-                destinationName: widget.nombreDestino,
-              ));
-              if (widget.nombreDestino != null) {
-                _searchController.text = widget.nombreDestino!;
-              }
-            }
-          });
+          context.read<RoutesBloc>().add(RoutesDestinationSet(
+            destination: widget.destinoInicial!,
+            destinationName: widget.nombreDestino,
+          ));
+          if (widget.nombreDestino != null) {
+            _searchController.text = widget.nombreDestino!;
+          }
         }
       }
     } else if (status.isPermanentlyDenied) {

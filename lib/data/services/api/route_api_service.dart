@@ -283,23 +283,6 @@ class RouteApiService {
     }
   }
 
-  /// Verifica si una ruta está siendo usada en eventos activos
-  Future<bool> isRouteUsedInActiveEvents(String routeId) async {
-    try {
-      // Verificar en la tabla de eventos si hay eventos activos que usen esta ruta
-      final response = await _supabase
-          .from(ApiConstants.eventsTable)
-          .select()
-          .eq('ruta_id', routeId)
-          .gte('fecha_hora', DateTime.now().toIso8601String())
-          .limit(1);
-
-      return (response as List).isNotEmpty;
-    } catch (e) {
-      return false;
-    }
-  }
-
   /// Obtiene rutas por ubicación (cercanas a un punto)
   Future<List<RouteModel>> getRoutesByLocation({
     required double latitude,

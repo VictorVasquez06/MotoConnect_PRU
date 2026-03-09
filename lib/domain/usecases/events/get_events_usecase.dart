@@ -100,7 +100,6 @@ class GetEventsUseCase {
 
     // Filtrar por categoría
     if (filters.containsKey('category')) {
-      final category = filters['category'];
       // Implementar filtrado por categoría si existe en el modelo
     }
 

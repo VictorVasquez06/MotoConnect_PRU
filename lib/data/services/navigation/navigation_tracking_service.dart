@@ -8,7 +8,7 @@
 /// - Alertas de proximidad a giros
 library;
 
-import 'dart:math' show min, max, sqrt, pow;
+import 'dart:math' show min, max, pow;
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../models/navigation_step.dart';

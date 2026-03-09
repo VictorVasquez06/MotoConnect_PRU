@@ -1,8 +1,14 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/config/supabase_config.dart';
+import 'services/notification_service.dart';
 
 // SCREENS - Archivos en lib/presentation/views/
 import 'presentation/views/auth/splash_screen.dart';
@@ -10,6 +16,7 @@ import 'presentation/views/auth/login_screen.dart';
 import 'presentation/views/auth/register_screen.dart';
 import 'presentation/views/home/home_screen.dart';
 import 'presentation/views/profile/profile_screen.dart';
+import 'presentation/views/auth/reset_password_screen.dart';
 
 // VIEWS - Archivos en lib/presentation/views/
 import 'presentation/views/events/events_screen.dart';
@@ -19,12 +26,65 @@ import 'presentation/views/talleres/talleres_screen.dart';
 import 'presentation/views/community/community_screen.dart';
 import 'presentation/views/routes/map_picker_screen.dart';
 import 'presentation/views/grupos/grupos_screen.dart';
+import 'presentation/views/events/event_detail_screen.dart';
 
 // BLOCS - Arquitectura BLoC + MVVM
 import 'presentation/blocs/auth/auth/auth_bloc.dart';
 
+/// Handler de mensajes FCM en background/terminated — debe ser top-level.
+/// Para mensajes con payload 'notification', FCM muestra la notificación
+/// automáticamente. Este handler cubre mensajes data-only.
+@pragma('vm:entry-point')
+Future<void> _firebaseBackgroundMessageHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+
+  // Solo actuar si NO hay notification payload (data-only message)
+  if (message.notification != null) return;
+
+  final plugin = FlutterLocalNotificationsPlugin();
+  const channel = AndroidNotificationChannel(
+    'eventos_channel',
+    'Eventos MotoConnect',
+    importance: Importance.high,
+  );
+  await plugin
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(channel);
+
+  await plugin.initialize(
+    const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    ),
+  );
+
+  final eventId = message.data['event_id'] ?? '';
+  final notifId = eventId.isNotEmpty
+      ? eventId.hashCode.abs()
+      : DateTime.now().millisecondsSinceEpoch.remainder(100000);
+
+  await plugin.show(
+    notifId,
+    message.data['title'] ?? 'Nuevo Evento',
+    message.data['body'] ?? '',
+    const NotificationDetails(
+      android: AndroidNotificationDetails(
+        'eventos_channel',
+        'Eventos MotoConnect',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+    ),
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicializa Firebase (requerido por firebase_messaging)
+  await Firebase.initializeApp();
+
+  // Registra handler de mensajes FCM en background/terminated
+  FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundMessageHandler);
 
   // Inicializa el formato de fechas para español
   await initializeDateFormatting('es_ES', null);
@@ -46,14 +106,81 @@ Future<void> main() async {
       child: const MotoConnectApp(),
     ),
   );
+
+  // Inicializa notificaciones DESPUÉS de runApp para que el Activity
+  // de Android esté activo cuando se soliciten permisos y el token FCM
+  await NotificationService.instance.initialize();
 }
 
-class MotoConnectApp extends StatelessWidget {
+class MotoConnectApp extends StatefulWidget {
   const MotoConnectApp({super.key});
+
+  @override
+  State<MotoConnectApp> createState() => _MotoConnectAppState();
+}
+
+class _MotoConnectAppState extends State<MotoConnectApp> {
+  late final AppLinks _appLinks;
+  StreamSubscription<Uri>? _linkSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    // Manejar notificación que abrió la app desde estado terminado.
+    // Se ejecuta tras el primer frame para que el navigator esté listo.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.instance.checkInitialMessage();
+    });
+
+    // Inicializar deep links para reset de contraseña
+    _initDeepLinks();
+  }
+
+  Future<void> _initDeepLinks() async {
+    _appLinks = AppLinks();
+
+    // Verificar si la app fue abierta por un deep link
+    try {
+      final initialUri = await _appLinks.getInitialLink();
+      if (initialUri != null) {
+        _handleDeepLink(initialUri);
+      }
+    } catch (e) {
+      debugPrint('Error al obtener deep link inicial: $e');
+    }
+
+    // Escuchar deep links mientras la app está abierta
+    _linkSubscription = _appLinks.uriLinkStream.listen(
+      _handleDeepLink,
+      onError: (err) {
+        debugPrint('Error en deep link stream: $err');
+      },
+    );
+  }
+
+  void _handleDeepLink(Uri uri) {
+    // Verificar si es un callback de reset de contraseña
+    // El URI será: io.supabase.motoconnect://reset-callback#access_token=...
+    if (uri.host == 'reset-callback') {
+      // Supabase ya maneja la sesión automáticamente con el token del fragment
+      // Navegar a la pantalla de nueva contraseña
+      navigatorKey.currentState?.pushNamedAndRemoveUntil(
+        '/reset-password',
+        (route) => false,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'MotoConnect',
       theme: ThemeData(
@@ -163,6 +290,12 @@ class MotoConnectApp extends StatelessWidget {
         '/talleres': (context) => const TalleresScreen(),
         '/comunidad': (context) => const ComunidadScreen(),
         '/grupos': (context) => const GruposScreen(),
+        '/reset-password': (context) => const ResetPasswordScreen(),
+        '/evento-detalle': (context) {
+          final eventId =
+              ModalRoute.of(context)!.settings.arguments as String;
+          return EventDetailScreen(eventId: eventId);
+        },
         '/map-picker': (context) {
           final args =
               ModalRoute.of(context)?.settings.arguments

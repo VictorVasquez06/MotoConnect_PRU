@@ -332,34 +332,12 @@ class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
     }
   }
 
-  /// Agregar comentario a publicación
+  /// Agregar comentario a publicación (funcionalidad pendiente de implementar)
   Future<void> _onCommentAdded(
     CommunityCommentAdded event,
     Emitter<CommunityState> emit,
   ) async {
-    final currentUser = _supabase.auth.currentUser;
-
-    if (currentUser == null) {
-      emit(state.copyWith(errorMessage: 'Debes iniciar sesión para comentar'));
-      return;
-    }
-
-    try {
-      await _supabase.from('comentarios_posts').insert({
-        'post_id': event.postId,
-        'usuario_id': currentUser.id,
-        'contenido': event.comment,
-        'fecha': DateTime.now().toIso8601String(),
-      });
-
-      // Recargar el detalle del post
-      add(CommunityPostDetailLoadRequested(event.postId));
-    } catch (e) {
-      emit(state.copyWith(
-        errorMessage: 'Error al agregar comentario: ${e.toString()}',
-      ));
-      debugPrint('Error en CommunityBloc._onCommentAdded: $e');
-    }
+    // Funcionalidad de comentarios no implementada aún
   }
 
   /// Elimina una publicación

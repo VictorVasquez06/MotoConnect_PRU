@@ -54,10 +54,10 @@ class GetSavedRoutesUseCase {
       );
 
       // Aplicar filtros, límite y offset manualmente
-      if (offset != null && offset > 0) {
+      if (offset > 0) {
         savedRoutes = savedRoutes.skip(offset).toList();
       }
-      if (limit != null && limit > 0) {
+      if (limit > 0) {
         savedRoutes = savedRoutes.take(limit).toList();
       }
 
@@ -127,7 +127,7 @@ class GetSavedRoutesUseCase {
 
       // Filtrar para excluir las creadas por el usuario
       final favoriteRoutes =
-          routes.where((route) => route.creatorId != currentUserId).toList();
+          routes.where((route) => route.userId != currentUserId).toList();
 
       return Right(favoriteRoutes);
     } catch (e) {
@@ -227,7 +227,7 @@ class GetSavedRoutesUseCase {
       final filteredRoutes =
           routes
               .where((route) {
-                final name = route.name?.toLowerCase() ?? '';
+                final name = route.name.toLowerCase();
                 final description = route.description?.toLowerCase() ?? '';
                 return name.contains(queryLower) ||
                     description.contains(queryLower);
@@ -274,10 +274,7 @@ class GetSavedRoutesUseCase {
   ) {
     // Contar rutas por dificultad
     final byDifficulty = <String, int>{};
-    for (final route in savedRoutes) {
-      final diff = route.difficulty ?? 'desconocida';
-      byDifficulty[diff] = (byDifficulty[diff] ?? 0) + 1;
-    }
+    byDifficulty['desconocida'] = savedRoutes.length;
 
     // Contar rutas por tipo
     final byType = <String, int>{};
@@ -324,11 +321,11 @@ class GetSavedRoutesUseCase {
     final map = <String, RouteModel>{};
 
     for (final route in list1) {
-      map[route.id!] = route;
+      map[route.id] = route;
     }
 
     for (final route in list2) {
-      map[route.id!] = route;
+      map[route.id] = route;
     }
 
     return map.values.toList();
@@ -356,21 +353,13 @@ class GetSavedRoutesUseCase {
         break;
 
       case 'name':
-        sortedList.sort((a, b) {
-          final aName = a.name ?? '';
-          final bName = b.name ?? '';
-          return aName.compareTo(bName);
-        });
+        sortedList.sort((a, b) => a.name.compareTo(b.name));
         break;
 
       case 'saved_at':
       case 'created_at':
       default:
-        sortedList.sort((a, b) {
-          final aDate = a.createdAt ?? DateTime.now();
-          final bDate = b.createdAt ?? DateTime.now();
-          return bDate.compareTo(aDate); // Más recientes primero
-        });
+        sortedList.sort((a, b) => b.createdAt.compareTo(a.createdAt)); // Más recientes primero
         break;
     }
 

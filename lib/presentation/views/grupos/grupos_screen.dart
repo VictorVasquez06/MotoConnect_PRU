@@ -154,10 +154,12 @@ class _GruposScreenState extends State<GruposScreen> {
       );
     }
 
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+
     return RefreshIndicator(
       onRefresh: _cargarGrupos,
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding + 96),
         itemCount: _grupos.length,
         itemBuilder: (context, index) {
           final grupo = _grupos[index];

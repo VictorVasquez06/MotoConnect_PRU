@@ -125,6 +125,7 @@ class _RutasRecomendadasScreenBody extends StatelessWidget {
         await Future.delayed(const Duration(milliseconds: 500));
       },
       child: ListView.builder(
+        padding: EdgeInsets.fromLTRB(0, 0, 0, MediaQuery.of(context).padding.bottom + 16),
         itemCount: state.displayRoutes.length,
         itemBuilder: (context, index) {
           final ruta = state.displayRoutes[index];

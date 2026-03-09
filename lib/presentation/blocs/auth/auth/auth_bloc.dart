@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import '../../../../data/repositories/auth_repository.dart';
+import '../../../../services/notification_service.dart';
 
 part 'auth_event.dart';
 part 'auth_state.dart';
@@ -37,6 +38,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
       if (isAuthenticated) {
         emit(const AuthState.authenticated());
+        await NotificationService.instance.refreshToken();
       } else {
         emit(const AuthState.unauthenticated());
       }
@@ -47,11 +49,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   /// Maneja el evento de login exitoso
-  void _onAuthLoginSucceeded(
+  Future<void> _onAuthLoginSucceeded(
     AuthLoginSucceeded event,
     Emitter<AuthState> emit,
-  ) {
+  ) async {
     emit(const AuthState.authenticated());
+    await NotificationService.instance.refreshToken();
   }
 
   /// Maneja la solicitud de cierre de sesión
@@ -60,6 +63,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     try {
+      await NotificationService.instance.deleteToken();
       await _authRepository.signOut();
     } catch (_) {
       // Ignorar errores de logout

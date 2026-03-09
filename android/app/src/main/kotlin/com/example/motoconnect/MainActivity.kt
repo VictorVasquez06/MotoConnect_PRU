@@ -112,7 +112,7 @@ class MainActivity : FlutterActivity() {
                 manager.deleteNotificationChannel(channelId)
             }
 
-            // Crear canal con IMPORTANCE_LOW (visible sin sonido)
+            // Canal de ubicación en segundo plano (IMPORTANCE_LOW → visible sin sonido)
             val channel = NotificationChannel(
                 channelId,
                 "Ubicación en segundo plano",
@@ -122,6 +122,28 @@ class MainActivity : FlutterActivity() {
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
+
+            // Canal de eventos (IMPORTANCE_HIGH → heads-up notification con sonido)
+            val eventChannel = NotificationChannel(
+                "eventos_channel",
+                "Eventos MotoConnect",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notificaciones de nuevos eventos y recordatorios"
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(eventChannel)
+
+            // Canal de sesiones grupales (IMPORTANCE_HIGH → heads-up notification con sonido)
+            val sessionChannel = NotificationChannel(
+                "sesiones_channel",
+                "Sesiones Grupales",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notificaciones de sesiones de ruta en grupo"
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(sessionChannel)
         }
     }
 }

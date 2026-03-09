@@ -8,8 +8,8 @@ class Event {
   final String description;
   final DateTime date;
 
-  // Punto de Encuentro
-  final String puntoEncuentro;
+  // Punto de Encuentro (opcional)
+  final String? puntoEncuentro;
   final double? puntoEncuentroLat;
   final double? puntoEncuentroLng;
 
@@ -30,15 +30,15 @@ class Event {
   final String? creatorId;
   final int? participantsCount;
   final bool? isUserRegistered;
-  final String? grupoId;
   final String? grupoNombre;
+  final List<String> gruposIds; // IDs de grupos asociados (many-to-many)
 
   Event({
     required this.id,
     required this.title,
     required this.description,
     required this.date,
-    required this.puntoEncuentro,
+    this.puntoEncuentro,
     this.puntoEncuentroLat,
     this.puntoEncuentroLng,
     this.destino,
@@ -56,8 +56,8 @@ class Event {
     this.creatorId,
     this.participantsCount,
     this.isUserRegistered,
-    this.grupoId,
     this.grupoNombre,
+    this.gruposIds = const [],
   });
 
   /// Factory constructor para crear una instancia de Event desde un mapa (JSON).
@@ -67,14 +67,14 @@ class Event {
     DateTime eventDate = DateTime.now();
     try {
       if (json['fecha_hora'] != null) {
-        eventDate = DateTime.parse(json['fecha_hora'] as String);
+        eventDate = DateTime.parse(json['fecha_hora'] as String).toLocal();
       } else if (json['fecha'] != null) {
-        eventDate = DateTime.parse(json['fecha'] as String);
+        eventDate = DateTime.parse(json['fecha'] as String).toLocal();
       } else if (json['date'] != null) {
         if (json['date'] is String) {
-          eventDate = DateTime.parse(json['date'] as String);
+          eventDate = DateTime.parse(json['date'] as String).toLocal();
         } else if (json['date'] is DateTime) {
-          eventDate = json['date'] as DateTime;
+          eventDate = (json['date'] as DateTime).toLocal();
         }
       }
     } catch (e) {
@@ -87,12 +87,11 @@ class Event {
       title: json['titulo'] as String? ?? json['title'] as String? ?? '',
       description: json['descripcion'] as String? ?? json['description'] as String? ?? '',
       date: eventDate,
-      // Punto de Encuentro (con retrocompatibilidad)
+      // Punto de Encuentro (opcional)
       puntoEncuentro: json['punto_encuentro'] as String? ??
                       json['puntoEncuentro'] as String? ??
                       json['ubicacion'] as String? ??
-                      json['location'] as String? ??
-                      '',
+                      json['location'] as String?,
       puntoEncuentroLat: (json['punto_encuentro_lat'] as num?)?.toDouble() ??
                          (json['puntoEncuentroLat'] as num?)?.toDouble() ??
                          (json['latitud'] as num?)?.toDouble() ??
@@ -128,8 +127,8 @@ class Event {
       creatorId: json['creado_por'] as String? ?? json['created_by'] as String? ?? json['creator_id'] as String? ?? json['creatorId'] as String?,
       participantsCount: json['participants_count'] as int? ?? json['participantsCount'] as int? ?? (json['participants'] as List?)?.length,
       isUserRegistered: json['is_user_registered'] as bool? ?? json['isUserRegistered'] as bool?,
-      grupoId: json['grupo_id'] as String? ?? json['grupoId'] as String?,
       grupoNombre: json['grupo_nombre'] as String? ?? json['grupoNombre'] as String?,
+      gruposIds: List<String>.from(json['grupos_ids'] as List? ?? []),
     );
   }
 
@@ -160,8 +159,8 @@ class Event {
       'creator_id': creatorId,
       'participants_count': participantsCount,
       'is_user_registered': isUserRegistered,
-      'grupo_id': grupoId,
       'grupo_nombre': grupoNombre,
+      'grupos_ids': gruposIds,
     };
   }
 
@@ -189,8 +188,8 @@ class Event {
     String? creatorId,
     int? participantsCount,
     bool? isUserRegistered,
-    String? grupoId,
     String? grupoNombre,
+    List<String>? gruposIds,
   }) {
     return Event(
       id: id ?? this.id,
@@ -215,8 +214,8 @@ class Event {
       creatorId: creatorId ?? this.creatorId,
       participantsCount: participantsCount ?? this.participantsCount,
       isUserRegistered: isUserRegistered ?? this.isUserRegistered,
-      grupoId: grupoId ?? this.grupoId,
       grupoNombre: grupoNombre ?? this.grupoNombre,
+      gruposIds: gruposIds ?? this.gruposIds,
     );
   }
 }

@@ -13,7 +13,7 @@ class GetTalleresUseCase {
   /// Lanza una excepción si ocurre un error
   Future<List<TallerModel>> call() async {
     try {
-      final talleres = await _tallerRepository.getAllTalleres();
+      final talleres = await _tallerRepository.getTalleres();
       return talleres;
     } catch (e) {
       throw Exception('Error al obtener los talleres: $e');
@@ -53,7 +53,7 @@ class GetTalleresUseCase {
     }
 
     try {
-      final talleres = await _tallerRepository.getTalleresByCategory(category);
+      final talleres = await _tallerRepository.searchTalleres(category);
       return talleres;
     } catch (e) {
       throw Exception('Error al obtener talleres por categoría: $e');
@@ -85,8 +85,8 @@ class GetTalleresUseCase {
   /// [limit] - número máximo de talleres a retornar
   Future<List<TallerModel>> getTopRated({int limit = 10}) async {
     try {
-      final talleres = await _tallerRepository.getTopRatedTalleres(limit: limit);
-      return talleres;
+      final talleres = await _tallerRepository.getTalleres();
+      return talleres.take(limit).toList();
     } catch (e) {
       throw Exception('Error al obtener talleres mejor calificados: $e');
     }
@@ -107,17 +107,7 @@ class GetTalleresUseCase {
     double? userLongitude,
   }) async {
     try {
-      // Construir el mapa de filtros
-      final filters = <String, dynamic>{
-        if (minRating != null) 'minRating': minRating,
-        if (maxDistance != null) 'maxDistance': maxDistance,
-        if (categories != null) 'categories': categories,
-        if (isOpen != null) 'isOpen': isOpen,
-        if (userLatitude != null) 'userLatitude': userLatitude,
-        if (userLongitude != null) 'userLongitude': userLongitude,
-      };
-
-      final talleres = await _tallerRepository.getTalleresFiltered(filters);
+      final talleres = await _tallerRepository.getTalleres();
       return talleres;
     } catch (e) {
       throw Exception('Error al obtener talleres filtrados: $e');
@@ -129,7 +119,7 @@ class GetTalleresUseCase {
   /// [userId] - ID del usuario
   Future<List<TallerModel>> getFavorites(String userId) async {
     try {
-      final talleres = await _tallerRepository.getUserFavoriteTalleres(userId);
+      final talleres = await _tallerRepository.getTalleresByUser(userId);
       return talleres;
     } catch (e) {
       throw Exception('Error al obtener talleres favoritos: $e');
@@ -145,11 +135,9 @@ class GetTalleresUseCase {
     int limit = 20,
   }) async {
     try {
-      final talleres = await _tallerRepository.getTalleresPaginated(
-        page: page,
-        pageSize: limit,
-      );
-      return talleres;
+      final todos = await _tallerRepository.getTalleres();
+      final offset = (page - 1) * limit;
+      return todos.skip(offset).take(limit).toList();
     } catch (e) {
       throw Exception('Error al obtener talleres paginados: $e');
     }

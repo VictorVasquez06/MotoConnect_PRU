@@ -115,15 +115,14 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: Colors.grey.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
                 ),
                 child: ListView.separated(
                   padding: EdgeInsets.zero,
                   shrinkWrap: true,
                   itemCount: _predictions.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
+                  separatorBuilder:
+                      (context, index) => const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final prediction = _predictions[index];
                     return ListTile(
@@ -165,7 +164,8 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
           details.result!.geometry != null) {
         final lat = details.result!.geometry!.location!.lat;
         final lng = details.result!.geometry!.location!.lng;
-        final address = details.result!.formattedAddress ?? prediction.description ?? '';
+        final address =
+            details.result!.formattedAddress ?? prediction.description ?? '';
 
         if (mounted) {
           setState(() {
@@ -173,10 +173,7 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
             _predictions = [];
           });
 
-          widget.onLocationSelected(
-            address,
-            LatLng(lat!, lng!),
-          );
+          widget.onLocationSelected(address, LatLng(lat!, lng!));
         }
       }
     } catch (e) {
@@ -195,31 +192,39 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
       link: _layerLink,
       child: TextFormField(
         controller: widget.controller,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
         decoration: InputDecoration(
           labelText: widget.labelText ?? 'Ubicación',
+          labelStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface),
           hintText: widget.hintText ?? 'Buscar lugar...',
+          hintStyle: TextStyle(
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.6),
+          ),
           border: const OutlineInputBorder(),
           prefixIcon: Icon(widget.prefixIcon ?? Icons.location_on),
-          suffixIcon: _isSearching
-              ? const Padding(
-                  padding: EdgeInsets.all(12.0),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              : widget.controller.text.isNotEmpty
+          suffixIcon:
+              _isSearching
+                  ? const Padding(
+                    padding: EdgeInsets.all(12.0),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                  : widget.controller.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        widget.controller.clear();
-                        setState(() {
-                          _predictions = [];
-                        });
-                        _removeOverlay();
-                      },
-                    )
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      widget.controller.clear();
+                      setState(() {
+                        _predictions = [];
+                      });
+                      _removeOverlay();
+                    },
+                  )
                   : null,
         ),
         validator: widget.validator,

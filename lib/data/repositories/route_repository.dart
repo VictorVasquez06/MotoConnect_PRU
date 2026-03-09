@@ -291,20 +291,6 @@ class RouteRepository {
     }
   }
 
-  /// Verifica si una ruta está siendo usada en eventos activos
-  ///
-  /// [routeId] - ID de la ruta
-  ///
-  /// Retorna:
-  /// - true si la ruta está siendo usada en eventos activos
-  Future<bool> isRouteUsedInActiveEvents(String routeId) async {
-    try {
-      return await _apiService.isRouteUsedInActiveEvents(routeId);
-    } catch (e) {
-      return false;
-    }
-  }
-
   /// Obtiene rutas por ubicación
   ///
   /// [latitude] - Latitud de la ubicación

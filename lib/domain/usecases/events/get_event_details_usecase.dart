@@ -154,9 +154,9 @@ class GetEventDetailsUseCase {
     bool isUpcoming = true;
     bool isPast = false;
 
-    if (event.date != null) {
+    {
       final now = DateTime.now();
-      final eventDate = event.date!;
+      final eventDate = event.date;
       
       isPast = eventDate.isBefore(now);
       isUpcoming = eventDate.isAfter(now);

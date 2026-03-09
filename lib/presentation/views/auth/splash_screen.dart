@@ -75,7 +75,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 ),
                 const SizedBox(height: 24),
 
-                // Nombre de la app
+                /* // Nombre de la app
                 const Text(
                   'MotoConnect',
                   style: TextStyle(
@@ -85,7 +85,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     letterSpacing: 1.2,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 16),*/
 
                 // Indicador de carga
                 const CircularProgressIndicator(

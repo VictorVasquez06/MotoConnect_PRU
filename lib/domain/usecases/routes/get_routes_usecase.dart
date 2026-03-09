@@ -253,8 +253,7 @@ class GetRoutesUseCase {
       case 'created_at':
       default:
         sortedList.sort((a, b) {
-          if (a.createdAt == null || b.createdAt == null) return 0;
-          return b.createdAt!.compareTo(a.createdAt!); // Más recientes primero
+          return b.createdAt.compareTo(a.createdAt); // Más recientes primero
         });
         break;
     }

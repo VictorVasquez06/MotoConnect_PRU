@@ -132,7 +132,7 @@ class _TalleresView extends StatelessWidget {
         context.read<TalleresBloc>().add(const TalleresRefreshRequested());
       },
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 80),
+        padding: EdgeInsets.fromLTRB(8, 8, 8, MediaQuery.of(context).padding.bottom + 80),
         itemCount: state.displayTalleres.length,
         itemBuilder: (context, index) {
           final tallerConCreador = state.displayTalleres[index];

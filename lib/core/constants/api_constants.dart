@@ -48,14 +48,11 @@ class ApiConstants {
   /// Nombre de tabla de participantes de eventos
   static const String eventParticipantsTable = 'participantes_eventos';
 
+  /// Tabla de tokens FCM para push notifications
+  static const String fcmTokensTable = 'fcm_tokens';
+
   /// Nombre de tabla de reacciones
   static const String reactionsTable = 'reacciones_comunidad';
-
-  /// Tabla de likes
-  static const String likesTable = 'likes';
-
-  /// Tabla de comentarios
-  static const String commentsTable = 'comentarios';
 
   // ========================================
   // TIMEOUTS
@@ -111,4 +108,15 @@ class ApiConstants {
 
   /// Tipo: taller compartido
   static const String postTypeSharedTaller = 'taller_compartido';
+
+  // ========================================
+  // DEEP LINKS
+  // ========================================
+
+  /// Scheme para deep links de la app
+  static const String appScheme = 'io.supabase.motoconnect';
+
+  /// URL de redirect para reset de contraseña
+  static const String resetPasswordRedirectUrl =
+      '$appScheme://reset-callback';
 }

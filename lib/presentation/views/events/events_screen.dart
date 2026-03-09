@@ -33,8 +33,22 @@ class EventosScreen extends StatelessWidget {
 }
 
 /// El cuerpo de la vista de eventos.
-class _EventosScreenBody extends StatelessWidget {
+class _EventosScreenBody extends StatefulWidget {
   const _EventosScreenBody();
+
+  @override
+  State<_EventosScreenBody> createState() => _EventosScreenBodyState();
+}
+
+class _EventosScreenBodyState extends State<_EventosScreenBody> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,10 +70,40 @@ class _EventosScreenBody extends StatelessWidget {
           ),
         ],
       ),
-      body: BlocBuilder<EventsBloc, EventsState>(
-        builder: (context, state) {
-          return _buildBody(context, state);
-        },
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value.trim()),
+              decoration: InputDecoration(
+                hintText: 'Buscar eventos...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: BlocBuilder<EventsBloc, EventsState>(
+              builder: (context, state) {
+                return _buildBody(context, state);
+              },
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
@@ -112,7 +156,17 @@ class _EventosScreenBody extends StatelessWidget {
       );
     }
 
-    if (state.events.isEmpty) {
+    final filteredEvents = _searchQuery.isEmpty
+        ? state.events
+        : state.events.where((e) {
+            final q = _searchQuery.toLowerCase();
+            return e.title.toLowerCase().contains(q) ||
+                (e.puntoEncuentro?.toLowerCase().contains(q) ?? false) ||
+                (e.destino?.toLowerCase().contains(q) ?? false) ||
+                (e.description.toLowerCase().contains(q));
+          }).toList();
+
+    if (filteredEvents.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -120,25 +174,29 @@ class _EventosScreenBody extends StatelessWidget {
             Icon(Icons.event_busy, size: 64, color: Colors.grey[400]),
             const SizedBox(height: 16),
             Text(
-              'No hay eventos próximos',
+              _searchQuery.isEmpty
+                  ? 'No hay eventos próximos'
+                  : 'Sin resultados para "$_searchQuery"',
               style: TextStyle(fontSize: 18, color: Colors.grey[600]),
+              textAlign: TextAlign.center,
             ),
           ],
         ),
       );
     }
 
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+
     return RefreshIndicator(
       onRefresh: () async {
         context.read<EventsBloc>().add(const EventsRefreshRequested());
-        // Esperar un poco para que se muestre el indicador
         await Future.delayed(const Duration(milliseconds: 500));
       },
       child: ListView.builder(
-        padding: const EdgeInsets.all(8),
-        itemCount: state.events.length,
+        padding: EdgeInsets.fromLTRB(8, 8, 8, bottomPadding + 80),
+        itemCount: filteredEvents.length,
         itemBuilder: (context, index) {
-          final event = state.events[index];
+          final event = filteredEvents[index];
           return _EventCard(
             event: event,
             onTap: () async {
@@ -267,7 +325,7 @@ class _EventCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          event.puntoEncuentro,
+                          event.puntoEncuentro ?? event.destino ?? '',
                           style: Theme.of(context).textTheme.bodyMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

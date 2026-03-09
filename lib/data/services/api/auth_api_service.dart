@@ -11,6 +11,7 @@ library;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/config/supabase_config.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../models/user_model.dart';
 import '../../../utils/map_colors.dart';
 
@@ -139,9 +140,23 @@ class AuthApiService {
   /// Envía correo de recuperación
   Future<void> resetPassword(String email) async {
     try {
-      await _supabase.auth.resetPasswordForEmail(email);
+      await _supabase.auth.resetPasswordForEmail(
+        email,
+        redirectTo: ApiConstants.resetPasswordRedirectUrl,
+      );
     } catch (e) {
       throw AuthException('Error al enviar correo de recuperación');
+    }
+  }
+
+  /// Actualiza la contraseña del usuario autenticado
+  Future<void> updatePassword(String newPassword) async {
+    try {
+      await _supabase.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+    } catch (e) {
+      throw AuthException('Error al actualizar la contraseña');
     }
   }
 
