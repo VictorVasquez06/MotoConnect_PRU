@@ -1,45 +1,88 @@
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
-.DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
-
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
+# ==============================
+# 🔧 FLUTTER / DART
+# ==============================
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
-.pub-cache/
+.metadata
+.packages
 .pub/
-/build/
+.pub-cache/
+build/
 
-# Symbolication related
+# Symbolication / Obfuscation
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# ==============================
+# 🧠 IDE / EDITORES
+# ==============================
+.vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+.atom/
+.history
+.swiftpm/
+
+# ==============================
+# 🤖 CLAUDE / CONFIG LOCAL
+# ==============================
+.claude/
+
+# ==============================
+# 📦 ANDROID
+# ==============================
+android/.gradle/
+android/.kotlin/
+android/local.properties
+
+# Build outputs de Android Studio
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Generados por Flutter (NO subir)
+android/app/src/main/java/io/flutter/plugins/
+
+# ==============================
+# 🧪 LOGS Y TEMPORALES
+# ==============================
+*.log
+*.tmp
+*.cache
+*.class
+*.pyc
+*.swp
+
+DebugConsole.txt
+analyze_output.txt
+analyze_result.txt
+
+# ==============================
+# 📂 ARCHIVOS PERSONALES / INTERNOS
+# ==============================
+Imagenespruebas/
+Planes/
+
+# ==============================
+# 🔐 VARIABLES SENSIBLES
+# ==============================
+.env
+.env.*
+
+# ==============================
+# 🧰 DEVTOOLS
+# ==============================
+devtools_options.yaml
+
+# ==============================
+# 📦 OTROS
+# ==============================
+.DS_Store
+.build/
+.buildlog/
+.svn/
+migrate_working_dir/
+Thumbs.db
