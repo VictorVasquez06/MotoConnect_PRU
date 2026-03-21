@@ -91,7 +91,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   Polyline? _polylineCompartida;
   List<NavigationStep>? _navigationSteps; // Steps de navegación por voz
   int? _currentStepIndex; // Índice del paso actual
-  StreamSubscription<Position>? _navigationLocationSubscription; // Para tracking durante navegación
+  StreamSubscription<Position>?
+  _navigationLocationSubscription; // Para tracking durante navegación
   late final NavigationVoiceService _voiceService; // Servicio de voz
 
   // ── Mejoras de navegación ─────────────────────────────────────────────
@@ -234,7 +235,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         debugPrint('📍 App resumed: re-centrando mapa en última posición');
       }
     } else if (state == AppLifecycleState.paused) {
-      debugPrint('⏸️ App en segundo plano: foreground service mantiene ubicación activa');
+      debugPrint(
+        '⏸️ App en segundo plano: foreground service mantiene ubicación activa',
+      );
     }
   }
 
@@ -279,8 +282,12 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         await _preGenerarMarcadores(_participantesCache);
         debugPrint('✅ Pre-generación de marcadores completa (modo release)');
       } else {
-        debugPrint('⚡ Pre-generación omitida en modo debug para mejor performance');
-        debugPrint('   Los marcadores se generarán bajo demanda cuando se actualicen ubicaciones');
+        debugPrint(
+          '⚡ Pre-generación omitida en modo debug para mejor performance',
+        );
+        debugPrint(
+          '   Los marcadores se generarán bajo demanda cuando se actualicen ubicaciones',
+        );
       }
 
       // 4. Suscribirse a streams (90%)
@@ -357,12 +364,13 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
 
-    final path = Path()
-      ..moveTo(size / 2, 2)
-      ..lineTo(size - 4, size - 4)
-      ..lineTo(size / 2, size * 0.62)
-      ..lineTo(4, size - 4)
-      ..close();
+    final path =
+        Path()
+          ..moveTo(size / 2, 2)
+          ..lineTo(size - 4, size - 4)
+          ..lineTo(size / 2, size * 0.62)
+          ..lineTo(4, size - 4)
+          ..close();
 
     canvas.drawPath(
       path,
@@ -394,139 +402,154 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     _navigationProgressSubscription = _navigationRepository
         .streamGroupNavigationProgress(widget.sesion.id)
         .listen((progresos) {
-      final progressMap = <String, NavigationProgress>{};
-      for (final progreso in progresos) {
-        progressMap[progreso.userId] = progreso;
-      }
+          final progressMap = <String, NavigationProgress>{};
+          for (final progreso in progresos) {
+            progressMap[progreso.userId] = progreso;
+          }
 
-      setState(() {
-        _navigationProgress = progressMap;
-      });
-    });
+          setState(() {
+            _navigationProgress = progressMap;
+          });
+        });
   }
 
   void _suscribirseAUbicaciones() {
     _ubicacionesSubscription = _grupoRepository
         .suscribirseAUbicaciones(widget.sesion.id)
         .listen((ubicaciones) async {
-      // Registrar timestamp de última ubicación por usuario para staleness
-      for (final u in ubicaciones) {
-        _ultimaUbicacionPorUsuario[u.usuarioId] = u.ultimaActualizacion;
-      }
+          // Registrar timestamp de última ubicación por usuario para staleness
+          for (final u in ubicaciones) {
+            _ultimaUbicacionPorUsuario[u.usuarioId] = u.ultimaActualizacion;
+          }
 
-      // Cachear ubicaciones
-      _ubicacionesCache = ubicaciones;
-      _ubicacionesReady = true;
+          // Cachear ubicaciones
+          _ubicacionesCache = ubicaciones;
+          _ubicacionesReady = true;
 
-      // Solo actualizar si participantes están listos
-      // Esto evita la race condition donde ubicaciones llegan primero
-      if (_participantesReady) {
-        try {
-          await _actualizarMarcadores(ubicaciones);
-        } catch (e) {
-          debugPrint('❌ Error al actualizar marcadores: $e');
-        }
-      } else {
-        debugPrint('⏳ Ubicaciones recibidas pero participantes no listos, esperando...');
-      }
-    });
+          // Solo actualizar si participantes están listos
+          // Esto evita la race condition donde ubicaciones llegan primero
+          if (_participantesReady) {
+            try {
+              await _actualizarMarcadores(ubicaciones);
+            } catch (e) {
+              debugPrint('❌ Error al actualizar marcadores: $e');
+            }
+          } else {
+            debugPrint(
+              '⏳ Ubicaciones recibidas pero participantes no listos, esperando...',
+            );
+          }
+        });
   }
 
   void _suscribirseARutaCompartida() {
-    debugPrint('📡 Suscribiendo a stream de ruta compartida para sesión: ${widget.sesion.id}');
+    debugPrint(
+      '📡 Suscribiendo a stream de ruta compartida para sesión: ${widget.sesion.id}',
+    );
 
     _rutaCompartidaSubscription = _grupoRepository
         .streamRutaCompartida(widget.sesion.id)
         .listen(
-      (ruta) async {
-        debugPrint('📡 Stream de ruta compartida emitió: ${ruta != null ? "nueva ruta" : "null (cancelada)"}');
+          (ruta) async {
+            debugPrint(
+              '📡 Stream de ruta compartida emitió: ${ruta != null ? "nueva ruta" : "null (cancelada)"}',
+            );
 
-        if (ruta != null) {
-          debugPrint('   📍 Destino: ${ruta['destino_nombre'] ?? 'Sin nombre'}');
-          debugPrint('   📍 Lat: ${ruta['destino_lat']}, Lng: ${ruta['destino_lng']}');
-        }
+            if (ruta != null) {
+              debugPrint(
+                '   📍 Destino: ${ruta['destino_nombre'] ?? 'Sin nombre'}',
+              );
+              debugPrint(
+                '   📍 Lat: ${ruta['destino_lat']}, Lng: ${ruta['destino_lng']}',
+              );
+            }
 
-        setState(() {
-          _rutaCompartida = ruta;
-          _destinoAjustado = null; // Resetear ajuste local cuando el líder cambia el destino
-        });
-
-        // Si hay ruta compartida, calcular polyline desde mi ubicación (con retry)
-        if (ruta != null && _estaAprobado) {
-          debugPrint('🗺️ Calculando polyline hacia destino con retry...');
-          await _calcularPolylineHaciaDestinoConRetry(
-            ruta['destino_lat'] as double,
-            ruta['destino_lng'] as double,
-          );
-        } else {
-          // Limpiar ruta cuando se cancela
-          debugPrint('🧹 Limpiando polyline (stream emitió null)');
-
-          // Detener navegación por voz si estaba activa
-          if (_navigationSteps != null) {
-            _detenerNavegacionPorVoz();
-          }
-
-          if (mounted) {
             setState(() {
-              _polylineCompartida = null;
-              if (_markers.containsKey('destino_compartido')) {
-                _markers.remove('destino_compartido');
-                debugPrint('✅ Marcador de destino removido');
-              }
+              _rutaCompartida = ruta;
+              _destinoAjustado =
+                  null; // Resetear ajuste local cuando el líder cambia el destino
             });
-          }
-        }
-      },
-      onError: (error) {
-        debugPrint('❌ Error en stream de ruta compartida: $error');
-      },
-      onDone: () {
-        debugPrint('✅ Stream de ruta compartida completado');
-      },
-    );
+
+            // Si hay ruta compartida, calcular polyline desde mi ubicación (con retry)
+            if (ruta != null && _estaAprobado) {
+              debugPrint('🗺️ Calculando polyline hacia destino con retry...');
+              await _calcularPolylineHaciaDestinoConRetry(
+                ruta['destino_lat'] as double,
+                ruta['destino_lng'] as double,
+              );
+            } else {
+              // Limpiar ruta cuando se cancela
+              debugPrint('🧹 Limpiando polyline (stream emitió null)');
+
+              // Detener navegación por voz si estaba activa
+              if (_navigationSteps != null) {
+                _detenerNavegacionPorVoz();
+              }
+
+              if (mounted) {
+                setState(() {
+                  _polylineCompartida = null;
+                  if (_markers.containsKey('destino_compartido')) {
+                    _markers.remove('destino_compartido');
+                    debugPrint('✅ Marcador de destino removido');
+                  }
+                });
+              }
+            }
+          },
+          onError: (error) {
+            debugPrint('❌ Error en stream de ruta compartida: $error');
+          },
+          onDone: () {
+            debugPrint('✅ Stream de ruta compartida completado');
+          },
+        );
   }
 
   void _suscribirseAEstadoSesion() {
     // Optimización: Solo el líder de la sesión no necesita escucharse a sí mismo
     // El admin del grupo SÍ necesita ver el dialog cuando él finaliza la sesión de otro
     if (_esLider) {
-      debugPrint('👑 Líder de sesión: No suscribirse a estado de sesión (es quien finaliza)');
+      debugPrint(
+        '👑 Líder de sesión: No suscribirse a estado de sesión (es quien finaliza)',
+      );
       return;
     }
 
-    debugPrint('📡 Suscribiendo a stream de estado de sesión: ${widget.sesion.id}');
+    debugPrint(
+      '📡 Suscribiendo a stream de estado de sesión: ${widget.sesion.id}',
+    );
 
     _estadoSesionSubscription = _grupoRepository
         .streamEstadoSesion(widget.sesion.id)
         .listen(
-      (sesion) async {
-        if (sesion == null) {
-          debugPrint('⚠️ Sesión eliminada de la base de datos');
-          return;
-        }
+          (sesion) async {
+            if (sesion == null) {
+              debugPrint('⚠️ Sesión eliminada de la base de datos');
+              return;
+            }
 
-        debugPrint('🔔 Estado de sesión: ${sesion.estado}');
+            debugPrint('🔔 Estado de sesión: ${sesion.estado}');
 
-        if (sesion.estado == EstadoSesion.finalizada) {
-          debugPrint('🛑 Sesión finalizada por el líder');
+            if (sesion.estado == EstadoSesion.finalizada) {
+              debugPrint('🛑 Sesión finalizada por el líder');
 
-          // Detener tracking local (await para asegurar que la notificación se cancela)
-          if (_trackingActivo) {
-            _trackingActivo = false;
-            await _trackingService.detenerTracking();
-          }
+              // Detener tracking local (await para asegurar que la notificación se cancela)
+              if (_trackingActivo) {
+                _trackingActivo = false;
+                await _trackingService.detenerTracking();
+              }
 
-          // Mostrar dialog
-          if (mounted) {
-            _mostrarDialogSesionFinalizada();
-          }
-        }
-      },
-      onError: (error) {
-        debugPrint('❌ Error en stream de estado de sesión: $error');
-      },
-    );
+              // Mostrar dialog
+              if (mounted) {
+                _mostrarDialogSesionFinalizada();
+              }
+            }
+          },
+          onError: (error) {
+            debugPrint('❌ Error en stream de estado de sesión: $error');
+          },
+        );
   }
 
   Future<void> _verificarPermisos() async {
@@ -558,9 +581,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
   Future<void> _solicitarUnirse() async {
     try {
-      await _grupoRepository.solicitarUnirseASesion(
-        sesionId: widget.sesion.id,
-      );
+      await _grupoRepository.solicitarUnirseASesion(sesionId: widget.sesion.id);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -593,9 +614,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         setState(() {
           _participantesCache = participantes;
           _participantes = participantes;
-          _participantesMap = {
-            for (final p in participantes) p.usuarioId: p
-          };
+          _participantesMap = {for (final p in participantes) p.usuarioId: p};
           _participantesReady = true;
         });
       }
@@ -614,126 +633,140 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   }
 
   void _suscribirseAParticipantes() {
-    debugPrint('📡 Suscribiendo a stream de participantes para sesión: ${widget.sesion.id}');
+    debugPrint(
+      '📡 Suscribiendo a stream de participantes para sesión: ${widget.sesion.id}',
+    );
 
     _participantesSubscription = _grupoRepository
         .streamParticipantes(widget.sesion.id)
         .listen(
-      (participantes) async {
-      debugPrint('🔔 Stream de participantes emitió: ${participantes.length} participantes');
-
-      // Contar solicitudes pendientes
-      final pendientes = participantes.where((p) => p.estaPendiente).length;
-      final aprobados = participantes.where((p) => p.estaAprobado).length;
-      debugPrint('   📋 Pendientes: $pendientes, Aprobados: $aprobados');
-
-      // Detectar cambios de foto y invalidar cache
-      for (final participante in participantes) {
-        final cached = _participantesMap[participante.usuarioId];
-
-        // Si URL de foto cambió, invalidar cache de ese usuario
-        if (cached != null &&
-            cached.fotoPerfilUrl != participante.fotoPerfilUrl) {
-          debugPrint(
-              '🔄 Foto cambiada para ${participante.nombreMostrar}: ${cached.fotoPerfilUrl} → ${participante.fotoPerfilUrl}');
-          _markerManager.invalidateUser(participante.usuarioId);
-        }
-
-        // Detectar cambios de tracking
-        if (cached != null &&
-            cached.trackingActivo != participante.trackingActivo) {
-          debugPrint(
-              '⏸️ Tracking cambiado para ${participante.nombreMostrar}: ${cached.trackingActivo} → ${participante.trackingActivo}');
-        }
-      }
-
-      // Detectar participantes que abandonaron la sesión y notificar localmente.
-      // Solo si ya teníamos datos previos (evita falsos positivos al cargar).
-      if (_participantesReady && _participantesMap.isNotEmpty) {
-        final prevIds = _participantesMap.keys.toSet();
-        final newIds = {for (final p in participantes) p.usuarioId};
-        final departed = prevIds.difference(newIds);
-        for (final userId in departed) {
-          if (userId == _miUsuarioId) continue; // El propio usuario salió a propósito
-          final name = _participantesMap[userId]?.nombreMostrar ?? 'Un participante';
-          NotificationService.instance.showLocalSesionNotification(
-            title: 'Un participante abandonó la sesión',
-            body: '$name ha abandonado la sesión',
-          );
-        }
-      }
-
-      setState(() {
-        _participantes = participantes;
-        _participantesCache = participantes;
-        // OPTIMIZACIÓN: Crear map para lookup O(1) en _actualizarMarcadores
-        _participantesMap = {
-          for (final p in participantes) p.usuarioId: p
-        };
-      });
-
-      // PRE-GENERAR MARCADORES: Cargar fotos y crear marcadores inmediatamente
-      // Esto asegura que las fotos estén en cache antes de que lleguen ubicaciones
-      // Nota: No usar await aquí para no bloquear el stream
-      _preGenerarMarcadores(participantes);
-
-      // Buscar mi participante en esta sesión específica
-      // IMPORTANTE: No usar orElse que retorna otro participante
-      // Si el usuario no está en la lista, significa que no ha solicitado unirse
-      ParticipanteSesionModel? miParticipante;
-      try {
-        miParticipante = participantes.firstWhere(
-          (p) => p.usuarioId == _miUsuarioId,
-        );
-      } catch (e) {
-        // Usuario no está en lista de participantes de esta sesión
-        miParticipante = null;
-      }
-
-      // Solo procesar si el usuario ESTÁ en la lista de participantes
-      if (miParticipante != null) {
-        // Capturar en variable local para evitar problema de null-safety en async
-        final participante = miParticipante;
-
-        // Actualizar estado de pausa
-        if (_trackingPausadoPorUsuario != !participante.trackingActivo) {
-          setState(() {
-            _trackingPausadoPorUsuario = !participante.trackingActivo;
-          });
-        }
-
-        // Si era no aprobado y ahora está aprobado, iniciar tracking
-        if (!_estaAprobado && participante.estaAprobado) {
-          _estaAprobado = true;
-          _iniciarTracking();
-
-          // Solo mostrar mensaje de aprobación si NO es el líder
-          // El líder no necesita "ser aprobado", él crea la sesión
-          if (mounted && !_esLider) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('¡Has sido aprobado! Compartiendo ubicación...'),
-                backgroundColor: Colors.green,
-              ),
+          (participantes) async {
+            debugPrint(
+              '🔔 Stream de participantes emitió: ${participantes.length} participantes',
             );
-          }
-        }
-      }
 
-      // Si hay ubicaciones en cache esperando, actualizarlas ahora
-      // Esto maneja el caso donde ubicaciones llegaron mientras participantes cargaban
-      if (_ubicacionesCache.isNotEmpty && _ubicacionesReady) {
-        debugPrint('🔄 Actualizando marcadores con ubicaciones en cache...');
-        await _actualizarMarcadores(_ubicacionesCache);
-      }
-    },
-      onError: (error) {
-        debugPrint('❌ Error en stream de participantes: $error');
-      },
-      onDone: () {
-        debugPrint('✅ Stream de participantes completado');
-      },
-    );
+            // Contar solicitudes pendientes
+            final pendientes =
+                participantes.where((p) => p.estaPendiente).length;
+            final aprobados = participantes.where((p) => p.estaAprobado).length;
+            debugPrint('   📋 Pendientes: $pendientes, Aprobados: $aprobados');
+
+            // Detectar cambios de foto y invalidar cache
+            for (final participante in participantes) {
+              final cached = _participantesMap[participante.usuarioId];
+
+              // Si URL de foto cambió, invalidar cache de ese usuario
+              if (cached != null &&
+                  cached.fotoPerfilUrl != participante.fotoPerfilUrl) {
+                debugPrint(
+                  '🔄 Foto cambiada para ${participante.nombreMostrar}: ${cached.fotoPerfilUrl} → ${participante.fotoPerfilUrl}',
+                );
+                _markerManager.invalidateUser(participante.usuarioId);
+              }
+
+              // Detectar cambios de tracking
+              if (cached != null &&
+                  cached.trackingActivo != participante.trackingActivo) {
+                debugPrint(
+                  '⏸️ Tracking cambiado para ${participante.nombreMostrar}: ${cached.trackingActivo} → ${participante.trackingActivo}',
+                );
+              }
+            }
+
+            // Detectar participantes que abandonaron la sesión y notificar localmente.
+            // Solo si ya teníamos datos previos (evita falsos positivos al cargar).
+            if (_participantesReady && _participantesMap.isNotEmpty) {
+              final prevIds = _participantesMap.keys.toSet();
+              final newIds = {for (final p in participantes) p.usuarioId};
+              final departed = prevIds.difference(newIds);
+              for (final userId in departed) {
+                if (userId == _miUsuarioId)
+                  continue; // El propio usuario salió a propósito
+                final name =
+                    _participantesMap[userId]?.nombreMostrar ??
+                    'Un participante';
+                NotificationService.instance.showLocalSesionNotification(
+                  title: 'Un participante abandonó la sesión',
+                  body: '$name ha abandonado la sesión',
+                );
+              }
+            }
+
+            setState(() {
+              _participantes = participantes;
+              _participantesCache = participantes;
+              // OPTIMIZACIÓN: Crear map para lookup O(1) en _actualizarMarcadores
+              _participantesMap = {
+                for (final p in participantes) p.usuarioId: p,
+              };
+            });
+
+            // PRE-GENERAR MARCADORES: Cargar fotos y crear marcadores inmediatamente
+            // Esto asegura que las fotos estén en cache antes de que lleguen ubicaciones
+            // Nota: No usar await aquí para no bloquear el stream
+            _preGenerarMarcadores(participantes);
+
+            // Buscar mi participante en esta sesión específica
+            // IMPORTANTE: No usar orElse que retorna otro participante
+            // Si el usuario no está en la lista, significa que no ha solicitado unirse
+            ParticipanteSesionModel? miParticipante;
+            try {
+              miParticipante = participantes.firstWhere(
+                (p) => p.usuarioId == _miUsuarioId,
+              );
+            } catch (e) {
+              // Usuario no está en lista de participantes de esta sesión
+              miParticipante = null;
+            }
+
+            // Solo procesar si el usuario ESTÁ en la lista de participantes
+            if (miParticipante != null) {
+              // Capturar en variable local para evitar problema de null-safety en async
+              final participante = miParticipante;
+
+              // Actualizar estado de pausa
+              if (_trackingPausadoPorUsuario != !participante.trackingActivo) {
+                setState(() {
+                  _trackingPausadoPorUsuario = !participante.trackingActivo;
+                });
+              }
+
+              // Si era no aprobado y ahora está aprobado, iniciar tracking
+              if (!_estaAprobado && participante.estaAprobado) {
+                _estaAprobado = true;
+                _iniciarTracking();
+
+                // Solo mostrar mensaje de aprobación si NO es el líder
+                // El líder no necesita "ser aprobado", él crea la sesión
+                if (mounted && !_esLider) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        '¡Has sido aprobado! Compartiendo ubicación...',
+                      ),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
+                }
+              }
+            }
+
+            // Si hay ubicaciones en cache esperando, actualizarlas ahora
+            // Esto maneja el caso donde ubicaciones llegaron mientras participantes cargaban
+            if (_ubicacionesCache.isNotEmpty && _ubicacionesReady) {
+              debugPrint(
+                '🔄 Actualizando marcadores con ubicaciones en cache...',
+              );
+              await _actualizarMarcadores(_ubicacionesCache);
+            }
+          },
+          onError: (error) {
+            debugPrint('❌ Error en stream de participantes: $error');
+          },
+          onDone: () {
+            debugPrint('✅ Stream de participantes completado');
+          },
+        );
   }
 
   Future<void> _iniciarTracking() async {
@@ -766,112 +799,119 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
         // Suscribirse al stream de posición para flecha y cámara aérea
         _miPosicionSubscription?.cancel();
-        _miPosicionSubscription = _trackingService.ubicacionStream.listen(
-          (position) {
-            if (!mounted) return;
-            final latLng = LatLng(position.latitude, position.longitude);
-            final heading = position.heading < 0 ? 0.0 : position.heading;
+        _miPosicionSubscription = _trackingService.ubicacionStream.listen((
+          position,
+        ) {
+          if (!mounted) return;
+          final latLng = LatLng(position.latitude, position.longitude);
+          final heading = position.heading < 0 ? 0.0 : position.heading;
 
-            final arrowMarker = Marker(
-              markerId: const MarkerId('mi_ubicacion'),
-              position: latLng,
-              rotation: heading,
-              flat: true,
-              anchor: const Offset(0.5, 0.5),
-              icon: _arrowIcon ??
-                  BitmapDescriptor.defaultMarkerWithHue(
-                      BitmapDescriptor.hueAzure),
-              zIndex: 10,
-              infoWindow: const InfoWindow(title: 'Tu ubicación'),
-            );
+          final arrowMarker = Marker(
+            markerId: const MarkerId('mi_ubicacion'),
+            position: latLng,
+            rotation: heading,
+            flat: true,
+            anchor: const Offset(0.5, 0.5),
+            icon:
+                _arrowIcon ??
+                BitmapDescriptor.defaultMarkerWithHue(
+                  BitmapDescriptor.hueAzure,
+                ),
+            zIndex: 10,
+            infoWindow: const InfoWindow(title: 'Tu ubicación'),
+          );
 
-            setState(() {
-              _miPosicion = latLng;
-              _miHeading = heading;
-              _markers['mi_ubicacion'] = arrowMarker;
-            });
+          setState(() {
+            _miPosicion = latLng;
+            _miHeading = heading;
+            _markers['mi_ubicacion'] = arrowMarker;
+          });
 
-            // Vista aérea sin ruta activa; con ruta activa _actualizarCamaraNavegacion lo maneja
-            if (_isCameraFollowing && _navigationSteps == null) {
-              _isProgrammaticMove = true;
-              _mapController?.animateCamera(
-                CameraUpdate.newCameraPosition(CameraPosition(
+          // Vista aérea sin ruta activa; con ruta activa _actualizarCamaraNavegacion lo maneja
+          if (_isCameraFollowing && _navigationSteps == null) {
+            _isProgrammaticMove = true;
+            _mapController?.animateCamera(
+              CameraUpdate.newCameraPosition(
+                CameraPosition(
                   target: latLng,
                   zoom: 16.0,
                   bearing: 0.0,
                   tilt: 0.0,
-                )),
-              );
-              Future.delayed(const Duration(milliseconds: 500), () {
-                if (mounted) _isProgrammaticMove = false;
-              });
-            }
-          },
-        );
+                ),
+              ),
+            );
+            Future.delayed(const Duration(milliseconds: 500), () {
+              if (mounted) _isProgrammaticMove = false;
+            });
+          }
+        });
 
         // Suscribirse a cambios de conectividad (internet + GPS)
         _conectadoSubscription?.cancel();
-        _conectadoSubscription = _trackingService.conectadoStream.listen(
-          (conectado) async {
-            if (!mounted) return;
+        _conectadoSubscription = _trackingService.conectadoStream.listen((
+          conectado,
+        ) async {
+          if (!mounted) return;
 
-            if (!conectado) {
-              // Conexión perdida → inactivar tracking en BD + mostrar banner fijo
+          if (!conectado) {
+            // Conexión perdida → inactivar tracking en BD + mostrar banner fijo
+            try {
+              await _grupoRepository.cambiarEstadoTracking(
+                sesionId: widget.sesion.id,
+                activo: false,
+                conexionPerdida: true,
+              );
+            } catch (e) {
+              debugPrint('Error al desactivar tracking por conexión: $e');
+            }
+
+            if (mounted) {
+              setState(() {
+                _conexionPerdida = true;
+                _mostrarMensajeRestablecida = false;
+              });
+              _timerMensajeRestablecida?.cancel();
+            }
+          } else {
+            // Conexión restaurada → reactivar solo si no fue pausa manual
+            if (!_trackingPausadoPorUsuario) {
               try {
                 await _grupoRepository.cambiarEstadoTracking(
                   sesionId: widget.sesion.id,
-                  activo: false,
-                  conexionPerdida: true,
+                  activo: true,
+                  conexionPerdida: false,
                 );
               } catch (e) {
-                debugPrint('Error al desactivar tracking por conexión: $e');
+                debugPrint('Error al reactivar tracking por conexión: $e');
               }
 
               if (mounted) {
                 setState(() {
-                  _conexionPerdida = true;
-                  _mostrarMensajeRestablecida = false;
+                  _conexionPerdida = false;
+                  _mostrarMensajeRestablecida = true;
                 });
                 _timerMensajeRestablecida?.cancel();
-              }
-            } else {
-              // Conexión restaurada → reactivar solo si no fue pausa manual
-              if (!_trackingPausadoPorUsuario) {
-                try {
-                  await _grupoRepository.cambiarEstadoTracking(
-                    sesionId: widget.sesion.id,
-                    activo: true,
-                    conexionPerdida: false,
-                  );
-                } catch (e) {
-                  debugPrint('Error al reactivar tracking por conexión: $e');
-                }
-
-                if (mounted) {
-                  setState(() {
-                    _conexionPerdida = false;
-                    _mostrarMensajeRestablecida = true;
-                  });
-                  _timerMensajeRestablecida?.cancel();
-                  _timerMensajeRestablecida = Timer(
-                    const Duration(seconds: 4),
-                    () {
-                      if (mounted) {
-                        setState(() => _mostrarMensajeRestablecida = false);
-                      }
-                    },
-                  );
-                }
+                _timerMensajeRestablecida = Timer(
+                  const Duration(seconds: 4),
+                  () {
+                    if (mounted) {
+                      setState(() => _mostrarMensajeRestablecida = false);
+                    }
+                  },
+                );
               }
             }
-          },
-        );
+          }
+        });
 
         // OPTIMIZACIÓN: Usar última ubicación conocida para centrar INMEDIATAMENTE
         // En lugar de esperar 10-30s por GPS frío
-        final ultimaUbicacion = await _trackingService.obtenerUltimaUbicacionConocida();
+        final ultimaUbicacion =
+            await _trackingService.obtenerUltimaUbicacionConocida();
         if (ultimaUbicacion != null) {
-          _centrarMapa(LatLng(ultimaUbicacion.latitude, ultimaUbicacion.longitude));
+          _centrarMapa(
+            LatLng(ultimaUbicacion.latitude, ultimaUbicacion.longitude),
+          );
         }
         // Si no hay última ubicación, el stream actualizará cuando haya nueva posición
       }
@@ -957,10 +997,14 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
       );
 
       nuevosMarkers[ubicacion.usuarioId] = marker;
-      debugPrint('📍 Marcador agregado al mapa: ${participante.nombreMostrar} en ${ubicacion.posicion}');
+      debugPrint(
+        '📍 Marcador agregado al mapa: ${participante.nombreMostrar} en ${ubicacion.posicion}',
+      );
     }
 
-    debugPrint('✅ ${nuevosMarkers.length} marcadores creados, actualizando mapa...');
+    debugPrint(
+      '✅ ${nuevosMarkers.length} marcadores creados, actualizando mapa...',
+    );
 
     // MERGE PATTERN: Preservar marcadores adicionales (destino, etc.)
     if (mounted) {
@@ -998,7 +1042,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   Future<void> _preGenerarMarcadores(
     List<ParticipanteSesionModel> participantes,
   ) async {
-    debugPrint('🎨 Pre-generando marcadores para ${participantes.length} participantes...');
+    debugPrint(
+      '🎨 Pre-generando marcadores para ${participantes.length} participantes...',
+    );
 
     // Paralelizar generación con límite de concurrencia
     const maxConcurrent = 5;
@@ -1013,17 +1059,19 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
           futures.add(
             _markerManager
                 .getOrCreateMarker(
-              userId: participante.usuarioId,
-              photoUrl: participante.fotoPerfilUrl,
-              displayName: participante.nombreMostrar,
-              isPaused: estaPausado,
-            )
+                  userId: participante.usuarioId,
+                  photoUrl: participante.fotoPerfilUrl,
+                  displayName: participante.nombreMostrar,
+                  isPaused: estaPausado,
+                )
                 .catchError((e) {
-              debugPrint(
-                  '❌ Error pre-generando marcador: ${participante.nombreMostrar} - $e');
-              return BitmapDescriptor.defaultMarkerWithHue(
-                  BitmapDescriptor.hueCyan);
-            }),
+                  debugPrint(
+                    '❌ Error pre-generando marcador: ${participante.nombreMostrar} - $e',
+                  );
+                  return BitmapDescriptor.defaultMarkerWithHue(
+                    BitmapDescriptor.hueCyan,
+                  );
+                }),
           );
         }
       }
@@ -1060,9 +1108,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   }
 
   void _centrarMapa(LatLng position) {
-    _mapController?.animateCamera(
-      CameraUpdate.newLatLngZoom(position, 15),
-    );
+    _mapController?.animateCamera(CameraUpdate.newLatLngZoom(position, 15));
   }
 
   @override
@@ -1073,71 +1119,29 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.sesion.nombreSesion),
-            Text(
-              widget.grupo.nombre,
-              style: const TextStyle(fontSize: 12),
-            ),
+            Text(widget.grupo.nombre, style: const TextStyle(fontSize: 12)),
           ],
         ),
         actions: [
           if (_trackingActivo)
             const Icon(Icons.circle, color: Colors.green, size: 12),
           // Botón de solicitudes pendientes (solo líder)
-          if (_esLider)
-            _buildBotonSolicitudes(),
+          if (_esLider) _buildBotonSolicitudes(),
           // Botón de iniciar ruta (solo líder, solo si no hay ruta activa)
           if (_esLider && _rutaCompartida == null)
-            IconButton(
-              icon: const Icon(Icons.route),
+            TextButton.icon(
               onPressed: _mostrarIniciarRuta,
-              tooltip: 'Iniciar ruta',
+              icon: const Icon(Icons.route, size: 18),
+              label: const Text('Iniciar ruta'),
             ),
           // Botón de cancelar ruta (solo líder, solo si hay ruta activa)
           if (_esLider && _rutaCompartida != null)
-            IconButton(
-              icon: const Icon(Icons.cancel_outlined, color: Colors.red),
+            TextButton.icon(
               onPressed: _confirmarCancelarRuta,
-              tooltip: 'Cancelar ruta',
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              icon: const Icon(Icons.cancel_outlined, size: 18),
+              label: const Text('Cancelar ruta'),
             ),
-          PopupMenuButton<String>(
-            onSelected: _onMenuSelected,
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'pausar_ubicacion',
-                child: Row(
-                  children: [
-                    Icon(_trackingPausadoPorUsuario ? Icons.play_arrow : Icons.pause_circle_outline),
-                    const SizedBox(width: 8),
-                    Text(_trackingPausadoPorUsuario ? 'Reanudar ubicación' : 'Pausar ubicación'),
-                  ],
-                ),
-              ),
-              // Salir de sesión (solo participantes, no líder ni admin)
-              if (!_esLider && !_esAdminGrupo)
-                const PopupMenuItem(
-                  value: 'salir_sesion',
-                  child: Row(
-                    children: [
-                      Icon(Icons.exit_to_app, color: Colors.red),
-                      SizedBox(width: 8),
-                      Text('Salir de la sesión', style: TextStyle(color: Colors.red)),
-                    ],
-                  ),
-                ),
-              // Opción de finalizar solo para líder o admin
-              if (_esLider || _esAdminGrupo)
-                const PopupMenuItem(
-                  value: 'finalizar',
-                  child: Row(
-                    children: [
-                      Icon(Icons.stop, color: Colors.red),
-                      SizedBox(width: 8),
-                      Text('Finalizar sesión', style: TextStyle(color: Colors.red)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
         ],
       ),
       body: Stack(
@@ -1149,9 +1153,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
               zoom: 15,
             ),
             markers: Set<Marker>.of(_markers.values),
-            polylines: _polylineCompartida != null
-                ? {_polylineCompartida!}
-                : {},
+            polylines:
+                _polylineCompartida != null ? {_polylineCompartida!} : {},
             myLocationEnabled: false,
             myLocationButtonEnabled: false,
             compassEnabled: true,
@@ -1188,8 +1191,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                       child: CircularProgressIndicator(
                         value: _initializingProgress,
                         strokeWidth: 6,
-                        valueColor:
-                            const AlwaysStoppedAnimation<Color>(Colors.teal),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Colors.teal,
+                        ),
                         backgroundColor: Colors.white.withValues(alpha: 0.3),
                       ),
                     ),
@@ -1223,21 +1227,6 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     );
   }
 
-  void _onMenuSelected(String value) async {
-    switch (value) {
-      case 'pausar_ubicacion':
-        await _togglePausarUbicacion();
-        break;
-
-      case 'salir_sesion':
-        await _salirDeSesion();
-        break;
-
-      case 'finalizar':
-        await _finalizarSesion();
-        break;
-    }
-  }
 
   Future<void> _togglePausarUbicacion() async {
     try {
@@ -1287,24 +1276,25 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   Future<void> _salirDeSesion() async {
     final confirmacion = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Salir de la sesión'),
-        content: const Text(
-          '¿Deseas salir de la sesión? Dejarás de compartir tu ubicación '
-          'y serás eliminado de la sesión.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCELAR'),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Salir de la sesión'),
+            content: const Text(
+              '¿Deseas salir de la sesión? Dejarás de compartir tu ubicación '
+              'y serás eliminado de la sesión.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('CANCELAR'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                child: const Text('SALIR'),
+              ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('SALIR'),
-          ),
-        ],
-      ),
     );
 
     if (confirmacion == true && mounted) {
@@ -1347,24 +1337,25 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
     final confirmacion = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Finalizar Sesión'),
-        content: const Text(
-          '¿Estás seguro de que deseas finalizar esta sesión? '
-          'Esto detendrá el tracking para todos los participantes.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCELAR'),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Finalizar Sesión'),
+            content: const Text(
+              '¿Estás seguro de que deseas finalizar esta sesión? '
+              'Esto detendrá el tracking para todos los participantes.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('CANCELAR'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                child: const Text('FINALIZAR'),
+              ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('FINALIZAR'),
-          ),
-        ],
-      ),
     );
 
     if (confirmacion == true && mounted) {
@@ -1389,9 +1380,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   }
 
   Widget _buildBotonSolicitudes() {
-    final pendientes = _participantes
-        .where((p) => p.estaPendiente)
-        .length;
+    final pendientes = _participantes.where((p) => p.estaPendiente).length;
 
     return Stack(
       children: [
@@ -1409,10 +1398,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                 color: Colors.red,
                 shape: BoxShape.circle,
               ),
-              constraints: const BoxConstraints(
-                minWidth: 16,
-                minHeight: 16,
-              ),
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
               child: Text(
                 '$pendientes',
                 style: const TextStyle(
@@ -1434,7 +1420,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Solo el líder de la sesión puede aprobar participantes.'),
+            content: Text(
+              'Solo el líder de la sesión puede aprobar participantes.',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -1442,81 +1430,83 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
       return;
     }
 
-    final pendientes = _participantes
-        .where((p) => p.estaPendiente)
-        .toList();
+    final pendientes = _participantes.where((p) => p.estaPendiente).toList();
 
     showDialog(
       context: context,
-      builder: (context) => SolicitudesPendientesDialog(
-        solicitudes: pendientes,
-        onAprobar: (participanteId) async {
-          // Doble validación por seguridad
-          if (!_esLider) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Solo el líder puede aprobar participantes.'),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-            return;
-          }
+      builder:
+          (context) => SolicitudesPendientesDialog(
+            solicitudes: pendientes,
+            onAprobar: (participanteId) async {
+              // Doble validación por seguridad
+              if (!_esLider) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Solo el líder puede aprobar participantes.',
+                      ),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+                return;
+              }
 
-          try {
-            await _grupoRepository.aprobarParticipante(
-              participanteId: participanteId,
-            );
-          } catch (e) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Error al aprobar: $e'),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          }
-        },
-        onRechazar: (participanteId) async {
-          // Doble validación por seguridad
-          if (!_esLider) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Solo el líder puede rechazar participantes.'),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-            return;
-          }
+              try {
+                await _grupoRepository.aprobarParticipante(
+                  participanteId: participanteId,
+                );
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Error al aprobar: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
+            },
+            onRechazar: (participanteId) async {
+              // Doble validación por seguridad
+              if (!_esLider) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Solo el líder puede rechazar participantes.',
+                      ),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+                return;
+              }
 
-          try {
-            await _grupoRepository.rechazarParticipante(
-              participanteId: participanteId,
-            );
-          } catch (e) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Error al rechazar: $e'),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          }
-        },
-      ),
+              try {
+                await _grupoRepository.rechazarParticipante(
+                  participanteId: participanteId,
+                );
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Error al rechazar: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
+            },
+          ),
     );
   }
 
   Widget _buildPantallaEspera() {
     // Obtener todos los participantes pendientes (incluyendo el usuario actual)
-    final participantesPendientes = _participantes
-        .where((p) => p.estaPendiente)
-        .toList();
+    final participantesPendientes =
+        _participantes.where((p) => p.estaPendiente).toList();
 
     return Container(
       color: Colors.white,
@@ -1529,11 +1519,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
               // Encabezado
               Row(
                 children: [
-                  Icon(
-                    Icons.hourglass_empty,
-                    size: 32,
-                    color: Colors.orange,
-                  ),
+                  Icon(Icons.hourglass_empty, size: 32, color: Colors.orange),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1566,25 +1552,16 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                 decoration: BoxDecoration(
                   color: Colors.orange.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Colors.orange.withOpacity(0.3),
-                  ),
+                  border: Border.all(color: Colors.orange.withOpacity(0.3)),
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.info_outline,
-                      color: Colors.orange,
-                      size: 20,
-                    ),
+                    Icon(Icons.info_outline, color: Colors.orange, size: 20),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Tu solicitud ha sido enviada. El líder recibirá una notificación para aprobarte.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey[800],
-                        ),
+                        style: TextStyle(fontSize: 13, color: Colors.grey[800]),
                       ),
                     ),
                   ],
@@ -1628,151 +1605,159 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
               // Lista de participantes pendientes
               Expanded(
-                child: participantesPendientes.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.people_outline,
-                              size: 64,
-                              color: Colors.grey[300],
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Cargando participantes...',
-                              style: TextStyle(
-                                color: Colors.grey[600],
-                                fontSize: 16,
+                child:
+                    participantesPendientes.isEmpty
+                        ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.people_outline,
+                                size: 64,
+                                color: Colors.grey[300],
                               ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: participantesPendientes.length,
-                        itemBuilder: (context, index) {
-                          final participante = participantesPendientes[index];
-                          final esTu = participante.usuarioId == _miUsuarioId;
+                              const SizedBox(height: 16),
+                              Text(
+                                'Cargando participantes...',
+                                style: TextStyle(
+                                  color: Colors.grey[600],
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                        : ListView.builder(
+                          itemCount: participantesPendientes.length,
+                          itemBuilder: (context, index) {
+                            final participante = participantesPendientes[index];
+                            final esTu = participante.usuarioId == _miUsuarioId;
 
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            elevation: 2,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: esTu
-                                  ? BorderSide(
-                                      color: Colors.teal,
-                                      width: 2,
-                                    )
-                                  : BorderSide.none,
-                            ),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              leading: Stack(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 24,
-                                    backgroundColor: Colors.teal,
-                                    backgroundImage:
-                                        participante.fotoPerfilUrl != null
-                                            ? NetworkImage(
-                                                participante.fotoPerfilUrl!)
-                                            : null,
-                                    child: participante.fotoPerfilUrl == null
-                                        ? Text(
-                                            participante.nombreMostrar[0]
-                                                .toUpperCase(),
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 18,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                  // Indicador de "tú"
-                                  if (esTu)
-                                    Positioned(
-                                      right: 0,
-                                      bottom: 0,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(2),
-                                        decoration: BoxDecoration(
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              elevation: 2,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side:
+                                    esTu
+                                        ? BorderSide(
                                           color: Colors.teal,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
+                                          width: 2,
+                                        )
+                                        : BorderSide.none,
+                              ),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                leading: Stack(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 24,
+                                      backgroundColor: Colors.teal,
+                                      backgroundImage:
+                                          participante.fotoPerfilUrl != null
+                                              ? NetworkImage(
+                                                participante.fotoPerfilUrl!,
+                                              )
+                                              : null,
+                                      child:
+                                          participante.fotoPerfilUrl == null
+                                              ? Text(
+                                                participante.nombreMostrar[0]
+                                                    .toUpperCase(),
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 18,
+                                                ),
+                                              )
+                                              : null,
+                                    ),
+                                    // Indicador de "tú"
+                                    if (esTu)
+                                      Positioned(
+                                        right: 0,
+                                        bottom: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.teal,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            Icons.person,
+                                            size: 12,
                                             color: Colors.white,
-                                            width: 2,
                                           ),
                                         ),
-                                        child: Icon(
-                                          Icons.person,
-                                          size: 12,
-                                          color: Colors.white,
-                                        ),
                                       ),
-                                    ),
-                                ],
-                              ),
-                              title: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      participante.nombreMostrar,
-                                      style: TextStyle(
-                                        fontWeight: esTu
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                      ),
-                                    ),
-                                  ),
-                                  if (esTu)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.teal,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
+                                  ],
+                                ),
+                                title: Row(
+                                  children: [
+                                    Expanded(
                                       child: Text(
-                                        'Tú',
+                                        participante.nombreMostrar,
                                         style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight:
+                                              esTu
+                                                  ? FontWeight.bold
+                                                  : FontWeight.normal,
                                         ),
                                       ),
                                     ),
-                                ],
-                              ),
-                              subtitle: Text(
-                                _formatFechaSolicitud(
-                                    participante.fechaSolicitud),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey[600],
+                                    if (esTu)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.teal,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Tú',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                              ),
-                              trailing: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    esTu ? Colors.teal : Colors.orange,
+                                subtitle: Text(
+                                  _formatFechaSolicitud(
+                                    participante.fechaSolicitud,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                                trailing: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      esTu ? Colors.teal : Colors.orange,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                            );
+                          },
+                        ),
               ),
 
               // Botón de salir
@@ -1819,10 +1804,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     setState(() => _panelParticipantesVisible = true);
     // Timer para refrescar staleness mientras el panel está abierto
     _timerRefreshPanel?.cancel();
-    _timerRefreshPanel = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) { if (mounted && _panelParticipantesVisible) setState(() {}); },
-    );
+    _timerRefreshPanel = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && _panelParticipantesVisible) setState(() {});
+    });
   }
 
   void _cerrarPanelParticipantes() {
@@ -1852,7 +1836,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     if (_conexionPerdida) return _EstadoConexion.activo;
 
     final ultima = _ultimaUbicacionPorUsuario[p.usuarioId];
-    if (ultima == null) return _EstadoConexion.activo; // nunca recibida → no asumir problema
+    if (ultima == null)
+      return _EstadoConexion.activo; // nunca recibida → no asumir problema
 
     final elapsed = DateTime.now().difference(ultima).inSeconds;
     if (elapsed < 60) return _EstadoConexion.activo;
@@ -1924,16 +1909,22 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                   const Divider(height: 1),
                   // Lista — vive en el árbol principal → se reconstruye con setState
                   Expanded(
-                    child: participantesAprobados.isEmpty
-                        ? const Center(
-                            child: Text('No hay participantes aprobados'))
-                        : ListView.builder(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            itemCount: participantesAprobados.length,
-                            itemBuilder: (_, index) => _buildParticipanteItem(
-                                participantesAprobados[index]),
-                          ),
+                    child:
+                        participantesAprobados.isEmpty
+                            ? const Center(
+                              child: Text('No hay participantes aprobados'),
+                            )
+                            : ListView.builder(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              itemCount: participantesAprobados.length,
+                              itemBuilder:
+                                  (_, index) => _buildParticipanteItem(
+                                    participantesAprobados[index],
+                                  ),
+                            ),
                   ),
                 ],
               ),
@@ -1945,9 +1936,10 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   }
 
   void _irAParticipante(ParticipanteSesionModel participante) {
-    final ubicacion = _ubicacionesCache
-        .where((u) => u.usuarioId == participante.usuarioId)
-        .firstOrNull;
+    final ubicacion =
+        _ubicacionesCache
+            .where((u) => u.usuarioId == participante.usuarioId)
+            .firstOrNull;
 
     if (ubicacion == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1974,18 +1966,20 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         onTap: () => _irAParticipante(participante),
         leading: CircleAvatar(
           backgroundColor: Colors.teal,
-          backgroundImage: participante.fotoPerfilUrl != null
-              ? NetworkImage(participante.fotoPerfilUrl!)
-              : null,
-          child: participante.fotoPerfilUrl == null
-              ? Text(
-                  participante.nombreMostrar[0].toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                )
-              : null,
+          backgroundImage:
+              participante.fotoPerfilUrl != null
+                  ? NetworkImage(participante.fotoPerfilUrl!)
+                  : null,
+          child:
+              participante.fotoPerfilUrl == null
+                  ? Text(
+                    participante.nombreMostrar[0].toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                  : null,
         ),
         title: Row(
           children: [
@@ -2001,10 +1995,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
               const SizedBox(width: 4),
               const Text(
                 '(Tú)',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: Colors.grey, fontSize: 12),
               ),
             ],
           ],
@@ -2045,7 +2036,11 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
               case _EstadoConexion.pausado:
                 return const Row(
                   children: [
-                    Icon(Icons.pause_circle_outline, size: 14, color: Colors.orange),
+                    Icon(
+                      Icons.pause_circle_outline,
+                      size: 14,
+                      color: Colors.orange,
+                    ),
                     SizedBox(width: 4),
                     Text(
                       'Pausado',
@@ -2086,37 +2081,86 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
             if (esMiUsuario)
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert),
-                onSelected: (value) =>
-                    _onMiMenuParticipanteSelected(value),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'finalizar_viaje',
-                    child: Row(
-                      children: [
-                        Icon(Icons.stop_circle_outlined,
-                            color: Colors.orange),
-                        SizedBox(width: 8),
-                        Text('Finalizar viaje'),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'sos',
-                    child: Row(
-                      children: [
-                        Icon(Icons.sos, color: Colors.red),
-                        SizedBox(width: 8),
-                        Text(
-                          'SOS',
-                          style: TextStyle(
-                            color: Colors.red,
-                            fontWeight: FontWeight.bold,
+                onSelected: (value) => _onMiMenuParticipanteSelected(value),
+                itemBuilder:
+                    (_) => [
+                      PopupMenuItem(
+                        value: 'pausar_ubicacion',
+                        child: Row(
+                          children: [
+                            Icon(
+                              _trackingPausadoPorUsuario
+                                  ? Icons.play_arrow
+                                  : Icons.pause_circle_outline,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _trackingPausadoPorUsuario
+                                  ? 'Reanudar ubicación'
+                                  : 'Pausar ubicación',
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_navigationSteps != null)
+                        const PopupMenuItem(
+                          value: 'finalizar_viaje',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.stop_circle_outlined,
+                                color: Colors.orange,
+                              ),
+                              SizedBox(width: 8),
+                              Text('Finalizar viaje'),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
+                      const PopupMenuItem(
+                        value: 'sos',
+                        child: Row(
+                          children: [
+                            Icon(Icons.sos, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Emergencia',
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!_esLider && !_esAdminGrupo)
+                        const PopupMenuItem(
+                          value: 'salir_sesion',
+                          child: Row(
+                            children: [
+                              Icon(Icons.exit_to_app, color: Colors.red),
+                              SizedBox(width: 8),
+                              Text(
+                                'Salir de la sesión',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_esLider || _esAdminGrupo)
+                        const PopupMenuItem(
+                          value: 'finalizar',
+                          child: Row(
+                            children: [
+                              Icon(Icons.stop, color: Colors.red),
+                              SizedBox(width: 8),
+                              Text(
+                                'Finalizar sesión',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
               ),
           ],
         ),
@@ -2194,8 +2238,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
           Card(
             color: Colors.teal[700],
             elevation: 6,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -2205,8 +2250,11 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                   // Instrucción actual + icono
                   Row(
                     children: [
-                      Icon(currentStep.maneuverIcon,
-                          size: 32, color: Colors.white),
+                      Icon(
+                        currentStep.maneuverIcon,
+                        size: 32,
+                        color: Colors.white,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -2231,7 +2279,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                         const SizedBox(width: 44),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.teal[900],
                             borderRadius: BorderRadius.circular(12),
@@ -2255,16 +2305,19 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                     Row(
                       children: [
                         Icon(
-                            _navigationSteps![_currentStepIndex! + 1]
-                                .maneuverIcon,
-                            size: 20,
-                            color: Colors.white70),
+                          _navigationSteps![_currentStepIndex! + 1]
+                              .maneuverIcon,
+                          size: 20,
+                          color: Colors.white70,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Luego ${_navigationSteps![_currentStepIndex! + 1].displayInstruction}',
                             style: const TextStyle(
-                                fontSize: 12, color: Colors.white70),
+                              fontSize: 12,
+                              color: Colors.white70,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -2295,15 +2348,15 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                 icon: const Icon(Icons.flag_rounded, size: 20),
                 label: const Text(
                   'Ya llegué',
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.green[600],
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   elevation: 4,
                 ),
               ),
@@ -2374,11 +2427,13 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                         decoration: BoxDecoration(
                           color: Colors.teal.withOpacity(0.15),
                           shape: BoxShape.circle,
-                          border:
-                              Border.all(color: Colors.teal, width: 1.5),
+                          border: Border.all(color: Colors.teal, width: 1.5),
                         ),
-                        child: const Icon(Icons.people,
-                            color: Colors.teal, size: 24),
+                        child: const Icon(
+                          Icons.people,
+                          color: Colors.teal,
+                          size: 24,
+                        ),
                       ),
                       Positioned(
                         right: -4,
@@ -2390,7 +2445,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                             shape: BoxShape.circle,
                           ),
                           constraints: const BoxConstraints(
-                              minWidth: 18, minHeight: 18),
+                            minWidth: 18,
+                            minHeight: 18,
+                          ),
                           child: Text(
                             '$participantesAprobados',
                             style: const TextStyle(
@@ -2410,37 +2467,40 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
                 // Info de ruta (centro, expandido)
                 Expanded(
-                  child: tieneRuta
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              _formatDuracion(_remainingDurationSeconds),
-                              style: const TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF4CAF93),
+                  child:
+                      tieneRuta
+                          ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                _formatDuracion(_remainingDurationSeconds),
+                                style: const TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF4CAF93),
+                                ),
                               ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${_formatDistancia(_remainingDistanceMeters)}  •  ${_formatEta(_remainingDurationSeconds)}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.grey[400],
+                                ),
+                              ),
+                            ],
+                          )
+                          : Text(
+                            widget.sesion.nombreSesion,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey[400],
+                              fontWeight: FontWeight.w500,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_formatDistancia(_remainingDistanceMeters)}  •  ${_formatEta(_remainingDurationSeconds)}',
-                              style: TextStyle(
-                                  fontSize: 13, color: Colors.grey[400]),
-                            ),
-                          ],
-                        )
-                      : Text(
-                          widget.sesion.nombreSesion,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey[400],
-                            fontWeight: FontWeight.w500,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
                 ),
 
                 const SizedBox(width: 16),
@@ -2453,12 +2513,14 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                       setState(() => _isCameraFollowing = true);
                       final bool conRuta = _navigationSteps != null;
                       _mapController?.animateCamera(
-                        CameraUpdate.newCameraPosition(CameraPosition(
-                          target: _miPosicion!,
-                          zoom: conRuta ? 17.0 : 16.0,
-                          bearing: conRuta ? _miHeading : 0.0,
-                          tilt: conRuta ? 45.0 : 0.0,
-                        )),
+                        CameraUpdate.newCameraPosition(
+                          CameraPosition(
+                            target: _miPosicion!,
+                            zoom: conRuta ? 17.0 : 16.0,
+                            bearing: conRuta ? _miHeading : 0.0,
+                            tilt: conRuta ? 45.0 : 0.0,
+                          ),
+                        ),
                       );
                       Future.delayed(const Duration(milliseconds: 500), () {
                         if (mounted) _isProgrammaticMove = false;
@@ -2469,15 +2531,14 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: _isCameraFollowing
-                          ? Colors.teal[700]
-                          : Colors.grey[800],
+                      color:
+                          _isCameraFollowing
+                              ? Colors.teal[700]
+                              : Colors.grey[800],
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      _isCameraFollowing
-                          ? Icons.navigation
-                          : Icons.my_location,
+                      _isCameraFollowing ? Icons.navigation : Icons.my_location,
                       color: Colors.white,
                       size: 22,
                     ),
@@ -2520,7 +2581,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
       if (directions.routes.isNotEmpty) {
         final route = directions.routes.first;
-        debugPrint('✅ Ruta encontrada con ${route.polylineEncoded.length} caracteres de polyline');
+        debugPrint(
+          '✅ Ruta encontrada con ${route.polylineEncoded.length} caracteres de polyline',
+        );
 
         // Decodificar polyline
         final polylinePoints = _directionsService.decodePolyline(
@@ -2581,7 +2644,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
               nuevoPunto.longitude,
             );
           },
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueAzure,
+          ),
           infoWindow: InfoWindow(
             title: _rutaCompartida?['destino_nombre'] as String? ?? 'Destino',
             snippet: 'Toca para navegar',
@@ -2643,7 +2708,6 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         await _calcularPolylineHaciaDestino(destinoLat, destinoLng);
         debugPrint('✅ Polyline calculada exitosamente');
         return; // Éxito, salir
-
       } catch (e) {
         debugPrint('❌ Error en intento $intento: $e');
 
@@ -2657,10 +2721,11 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
                 content: const Text('No se pudo calcular ruta al destino'),
                 action: SnackBarAction(
                   label: 'Reintentar',
-                  onPressed: () => _calcularPolylineHaciaDestinoConRetry(
-                    destinoLat,
-                    destinoLng,
-                  ),
+                  onPressed:
+                      () => _calcularPolylineHaciaDestinoConRetry(
+                        destinoLat,
+                        destinoLng,
+                      ),
                 ),
                 duration: const Duration(seconds: 5),
               ),
@@ -2670,8 +2735,11 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         }
 
         // Exponential backoff: 2s, 4s, 8s
-        final delay = baseDelay * (1 << (intento - 1)); // Bitshift para potencia de 2
-        debugPrint('⏳ Esperando ${delay.inSeconds}s antes del siguiente intento');
+        final delay =
+            baseDelay * (1 << (intento - 1)); // Bitshift para potencia de 2
+        debugPrint(
+          '⏳ Esperando ${delay.inSeconds}s antes del siguiente intento',
+        );
         await Future.delayed(delay);
       }
     }
@@ -2748,44 +2816,49 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   void _showRouteOptionsDialog() {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        title: const Text(
-          'Opciones de ruta',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+      builder:
+          (dialogContext) => AlertDialog(
+            backgroundColor: const Color(0xFF1A1A2E),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 12,
+            ),
+            title: const Text(
+              'Opciones de ruta',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _RouteOptionTile(
+                  icon: Icons.cancel_outlined,
+                  iconColor: Colors.redAccent,
+                  title: 'Cancelar ruta',
+                  subtitle: 'Eliminar el destino para todos los participantes',
+                  onTap: () {
+                    Navigator.pop(dialogContext);
+                    _cancelarRuta();
+                  },
+                ),
+                Divider(color: Colors.white.withOpacity(0.12), height: 1),
+                _RouteOptionTile(
+                  icon: Icons.play_circle_outline,
+                  iconColor: const Color(0xFF4CAF93),
+                  title: 'Continuar ruta',
+                  subtitle: 'Cerrar este menú y seguir navegando',
+                  onTap: () => Navigator.pop(dialogContext),
+                ),
+              ],
+            ),
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _RouteOptionTile(
-              icon: Icons.cancel_outlined,
-              iconColor: Colors.redAccent,
-              title: 'Cancelar ruta',
-              subtitle: 'Eliminar el destino para todos los participantes',
-              onTap: () {
-                Navigator.pop(dialogContext);
-                _cancelarRuta();
-              },
-            ),
-            Divider(color: Colors.white.withOpacity(0.12), height: 1),
-            _RouteOptionTile(
-              icon: Icons.play_circle_outline,
-              iconColor: const Color(0xFF4CAF93),
-              title: 'Continuar ruta',
-              subtitle: 'Cerrar este menú y seguir navegando',
-              onTap: () => Navigator.pop(dialogContext),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -2797,56 +2870,59 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
       mensaje = 'Has finalizado "${widget.sesion.nombreSesion}".';
     } else if (_esAdminGrupo) {
       // El usuario es admin del grupo y finalizó la sesión de otro
-      mensaje = 'Has finalizado la sesión "${widget.sesion.nombreSesion}" como líder del grupo.';
+      mensaje =
+          'Has finalizado la sesión "${widget.sesion.nombreSesion}" como líder del grupo.';
     } else {
       // El usuario es participante normal
-      mensaje = 'El líder del grupo ha finalizado "${widget.sesion.nombreSesion}".';
+      mensaje =
+          'El líder del grupo ha finalizado "${widget.sesion.nombreSesion}".';
     }
 
     showDialog(
       context: context,
       barrierDismissible: false, // No se puede cerrar tocando fuera
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.info_outline, color: Colors.orange, size: 28),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Sesión Finalizada'),
+      builder:
+          (context) => AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.info_outline, color: Colors.orange, size: 28),
+                const SizedBox(width: 12),
+                const Expanded(child: Text('Sesión Finalizada')),
+              ],
             ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              mensaje,
-              style: const TextStyle(fontSize: 16),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(mensaje, style: const TextStyle(fontSize: 16)),
+                const SizedBox(height: 12),
+                Text(
+                  'El tracking de ubicación ha sido detenido.',
+                  style: TextStyle(fontSize: 14, color: Colors.grey[700]),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              'El tracking de ubicación ha sido detenido.',
-              style: TextStyle(fontSize: 14, color: Colors.grey[700]),
-            ),
-          ],
-        ),
-        actions: [
-          ElevatedButton.icon(
-            onPressed: () {
-              Navigator.pop(context); // Cerrar dialog
-              Navigator.pop(context); // Volver a pantalla anterior (detalle o lista)
-            },
-            icon: const Icon(Icons.check_circle_outline),
-            label: const Text('Entendido'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.teal,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            ),
+            actions: [
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context); // Cerrar dialog
+                  Navigator.pop(
+                    context,
+                  ); // Volver a pantalla anterior (detalle o lista)
+                },
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text('Entendido'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.teal,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -2928,9 +3004,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
       }
 
       // 3. Iniciar tracking de ubicación para detectar cambios de paso
-      _navigationLocationSubscription = _trackingService
-          .ubicacionStream
-          .listen((position) => _onNavigationLocationUpdate(position));
+      _navigationLocationSubscription = _trackingService.ubicacionStream.listen(
+        (position) => _onNavigationLocationUpdate(position),
+      );
 
       debugPrint('✅ Navegación por voz iniciada');
     } catch (e) {
@@ -2960,10 +3036,13 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     final heading = position.heading < 0 ? 0.0 : position.heading;
 
     // Snap local a la polyline cuando hay ruta activa — sin coste de API.
-    final LatLng navLocation = (_navigationSteps != null &&
-            _completePolylinePoints.length >= 2)
-        ? _navTrackingService.snapToPolyline(rawLocation, _completePolylinePoints)
-        : rawLocation;
+    final LatLng navLocation =
+        (_navigationSteps != null && _completePolylinePoints.length >= 2)
+            ? _navTrackingService.snapToPolyline(
+              rawLocation,
+              _completePolylinePoints,
+            )
+            : rawLocation;
     _lastNavLocation = navLocation;
 
     // ── Cámara orientada (solo cuando hay ruta activa) ───────────────────
@@ -3076,7 +3155,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         destLng,
       );
 
-      final autoArrived = distToDestination < 50.0 ||
+      final autoArrived =
+          distToDestination < 50.0 ||
           (distToDestination < 80.0 && speedKmh < 20.0);
 
       if (autoArrived) {
@@ -3084,7 +3164,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
         _detenerNavegacionPorVoz();
         _mostrarMensajeLlegada();
         debugPrint(
-            '🎯 Llegada inteligente al destino (${distToDestination.toStringAsFixed(0)}m)');
+          '🎯 Llegada inteligente al destino (${distToDestination.toStringAsFixed(0)}m)',
+        );
         return;
       }
 
@@ -3111,7 +3192,8 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
   /// Calcula la polyline restante desde la posición actual hasta el destino.
   List<LatLng> _calcularPolylineRestante(LatLng currentLocation) {
-    if (_completePolylinePoints.length < 2) return _completePolylinePoints.toList();
+    if (_completePolylinePoints.length < 2)
+      return _completePolylinePoints.toList();
 
     double minDist = double.maxFinite;
     int closestIdx = 0;
@@ -3134,7 +3216,10 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
   /// Actualiza la cámara del mapa con bearing y zoom dinámico (Phase 4a).
   void _actualizarCamaraNavegacion(
-      LatLng location, double speedKmh, double heading) {
+    LatLng location,
+    double speedKmh,
+    double heading,
+  ) {
     if (!_isCameraFollowing) return;
 
     double zoom;
@@ -3150,12 +3235,14 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
     _isProgrammaticMove = true;
     _mapController?.animateCamera(
-      CameraUpdate.newCameraPosition(CameraPosition(
-        target: location,
-        zoom: zoom,
-        bearing: heading,
-        tilt: 45.0,
-      )),
+      CameraUpdate.newCameraPosition(
+        CameraPosition(
+          target: location,
+          zoom: zoom,
+          bearing: heading,
+          tilt: 45.0,
+        ),
+      ),
     );
     Future.delayed(const Duration(milliseconds: 500), () {
       if (mounted) _isProgrammaticMove = false;
@@ -3234,11 +3321,20 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   /// Maneja las opciones del menú de 3 puntos en la fila del usuario propio
   void _onMiMenuParticipanteSelected(String value) {
     switch (value) {
+      case 'pausar_ubicacion':
+        _togglePausarUbicacion();
+        break;
       case 'finalizar_viaje':
         _confirmarFinalizarViaje();
         break;
       case 'sos':
         _confirmarEnviarSOS();
+        break;
+      case 'salir_sesion':
+        _salirDeSesion();
+        break;
+      case 'finalizar':
+        _finalizarSesion();
         break;
     }
   }
@@ -3259,23 +3355,24 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
 
     final confirmar = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Finalizar viaje'),
-        content: const Text(
-          'Se detendrá tu navegación, pero seguirás en la sesión.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('Finalizar viaje'),
+            content: const Text(
+              'Se detendrá tu navegación, pero seguirás en la sesión.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                child: const Text('Finalizar'),
+              ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-            child: const Text('Finalizar'),
-          ),
-        ],
-      ),
     );
 
     if (confirmar == true) {
@@ -3295,32 +3392,33 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   Future<void> _confirmarEnviarSOS() async {
     final confirmar = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.sos, color: Colors.red, size: 28),
-            SizedBox(width: 8),
-            Text('Enviar SOS', style: TextStyle(color: Colors.red)),
-          ],
-        ),
-        content: const Text(
-          '¿Estás seguro? Se notificará a todos los participantes que necesitas apoyo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text(
-              'Enviar SOS',
-              style: TextStyle(color: Colors.white),
+      builder:
+          (ctx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.sos, color: Colors.red, size: 28),
+                SizedBox(width: 8),
+                Text('Enviar SOS', style: TextStyle(color: Colors.red)),
+              ],
             ),
+            content: const Text(
+              '¿Estás seguro? Se notificará a todos los participantes que necesitas apoyo.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                child: const Text(
+                  'Enviar SOS',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
     );
 
     if (confirmar == true) {
@@ -3370,20 +3468,23 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     if (_rutaCompartida == null) return;
 
     // Si el usuario arrastró el marcador, usar su posición ajustada
-    final destino = _destinoAjustado ?? LatLng(
-      _rutaCompartida!['destino_lat'] as double,
-      _rutaCompartida!['destino_lng'] as double,
-    );
+    final destino =
+        _destinoAjustado ??
+        LatLng(
+          _rutaCompartida!['destino_lat'] as double,
+          _rutaCompartida!['destino_lng'] as double,
+        );
     final nombre = _rutaCompartida!['destino_nombre'] as String?;
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => _NavigationScreenWrapper(
-          destination: destino,
-          destinationName: nombre,
-          sesionGrupalId: widget.sesion.id,
-        ),
+        builder:
+            (_) => _NavigationScreenWrapper(
+              destination: destino,
+              destinationName: nombre,
+              sesionGrupalId: widget.sesion.id,
+            ),
       ),
     );
   }
@@ -3442,10 +3543,7 @@ class _RouteOptionTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: Colors.grey[400], fontSize: 12),
                   ),
                 ],
               ),
@@ -3510,7 +3608,9 @@ class _IniciarRutaDialogState extends State<_IniciarRutaDialog> {
                   _nombreDestino = address;
                 });
                 debugPrint('📍 Destino seleccionado: $address');
-                debugPrint('   Coordenadas: ${coordinates.latitude}, ${coordinates.longitude}');
+                debugPrint(
+                  '   Coordenadas: ${coordinates.latitude}, ${coordinates.longitude}',
+                );
               },
             ),
             if (_destinoSeleccionado != null) ...[
@@ -3527,7 +3627,11 @@ class _IniciarRutaDialogState extends State<_IniciarRutaDialog> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                        const Icon(
+                          Icons.check_circle,
+                          color: Colors.green,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
                         const Text(
                           'Destino confirmado',
@@ -3547,10 +3651,7 @@ class _IniciarRutaDialogState extends State<_IniciarRutaDialog> {
                     Text(
                       'Lat: ${_destinoSeleccionado!.latitude.toStringAsFixed(6)}, '
                       'Lng: ${_destinoSeleccionado!.longitude.toStringAsFixed(6)}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey[600],
-                      ),
+                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
                     ),
                   ],
                 ),
@@ -3632,10 +3733,7 @@ class _MarqueeText extends StatefulWidget {
   final String text;
   final TextStyle? style;
 
-  const _MarqueeText({
-    required this.text,
-    this.style,
-  });
+  const _MarqueeText({required this.text, this.style});
 
   @override
   State<_MarqueeText> createState() => _MarqueeTextState();
@@ -3715,11 +3813,7 @@ class _MarqueeTextState extends State<_MarqueeText>
       controller: _scrollController,
       scrollDirection: Axis.horizontal,
       physics: const NeverScrollableScrollPhysics(),
-      child: Text(
-        widget.text,
-        style: widget.style,
-        maxLines: 1,
-      ),
+      child: Text(widget.text, style: widget.style, maxLines: 1),
     );
   }
 }

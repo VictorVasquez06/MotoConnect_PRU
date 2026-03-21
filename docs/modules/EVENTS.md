@@ -15,9 +15,7 @@ Permite crear, descubrir y participar en eventos de rodada. Soporta eventos púb
 | `lib/presentation/views/events/create_event_screen.dart` | Formulario de creación |
 | `lib/presentation/blocs/events/events_bloc.dart` | Estado del módulo |
 | `lib/data/models/event_model.dart` | Modelo de evento |
-| `lib/data/repositories/event_repository.dart` | Repositorio |
-| `lib/data/services/api/event_api_service.dart` | Servicio Supabase |
-| `lib/domain/usecases/events/` | Get, GetDetails, Create, Join |
+| `lib/data/repositories/event_repository.dart` | Repositorio — accede a Supabase directamente |
 
 ---
 
@@ -81,29 +79,17 @@ OR EXISTS (
 
 ---
 
-## Casos de Uso
+## Flujos del EventsBloc
 
-### `GetEventsUseCase`
-- `getUpcoming()` — eventos futuros con `estado = 'activo'`
-- `getFiltered(filters)` — con filtros de texto, fecha, etc.
-- `getByGroup(grupoId)` — eventos de un grupo específico
+El `EventsBloc` maneja los siguientes eventos:
 
-### `GetEventDetailsUseCase`
-Enriquece el modelo con:
-- `isFull` — si el cupo está lleno
-- `isUpcoming` / `isPast` — estado temporal
-- `timeUntilEvent` — texto legible ("En 2 días")
-- `currentParticipants` — conteo actual
+- **CargarEventos** — carga lista de eventos próximos desde `EventRepository`
+- **CrearEvento** — crea evento + filas en `evento_grupos`, el trigger dispara notificación
+- **UnirseAEvento** — inscripción del usuario actual
+- **SalirDeEvento** — abandono del evento
+- **EliminarEvento** — solo el creador puede eliminar
 
-### `CreateEventUseCase`
-1. Valida campos requeridos (título, fecha)
-2. Crea el evento en `eventos`
-3. Si hay grupos seleccionados, crea filas en `evento_grupos`
-4. El trigger `trigger_notify_new_event` envía notificaciones
-
-### `JoinEventUseCase`
-- `joinEvent(eventId)` — inscribirse (validando cupo y estado)
-- `leaveEvent(eventId)` — abandonar (solo si faltan más de 2h)
+No existe capa de UseCases para este módulo — el BLoC llama directamente a `EventRepository`.
 
 ---
 

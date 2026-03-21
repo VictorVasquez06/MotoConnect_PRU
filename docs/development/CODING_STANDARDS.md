@@ -9,8 +9,8 @@
 | Clases | PascalCase | `EventModel`, `TalleresBloc` |
 | Variables / métodos | camelCase | `nombreRuta`, `getTalleres()` |
 | Constantes | camelCase (en clase) | `ApiConstants.eventsTable` |
-| Archivos | snake_case | `event_api_service.dart` |
-| Carpetas | snake_case | `lib/domain/usecases/events/` |
+| Archivos | snake_case | `navigation_tracking_service.dart` |
+| Carpetas | snake_case | `lib/presentation/blocs/events/` |
 
 ### Tipos Nullable
 

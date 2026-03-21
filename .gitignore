@@ -78,6 +78,12 @@ Planes/
 devtools_options.yaml
 
 # ==============================
+# 🍎 iOS / macOS (proyecto Android-only)
+# ==============================
+ios/
+macos/
+
+# ==============================
 # 📦 OTROS
 # ==============================
 .DS_Store

@@ -1,155 +1,176 @@
-# Módulo de Grupos
+# Groups Module (Grupos)
 
-## Descripción
-
-Permite crear y administrar grupos de motociclistas. Incluye sistema de solicitudes de ingreso, roles (admin/miembro), bloqueos, y sesiones de rodada en vivo con mapa compartido y GPS en tiempo real.
-
----
-
-## Archivos
-
-| Archivo | Rol |
-|---------|-----|
-| `lib/presentation/views/grupos/grupos_screen.dart` | Listado de grupos del usuario |
-| `lib/presentation/views/grupos/detalle_grupo_screen.dart` | Detalle, miembros, sesiones |
-| `lib/presentation/views/grupos/crear_grupo_screen.dart` | Crear nuevo grupo |
-| `lib/presentation/views/grupos/editar_grupo_screen.dart` | Editar grupo |
-| `lib/presentation/views/grupos/unirse_grupo_screen.dart` | Unirse por código de invitación |
-| `lib/presentation/views/grupos/mapa_compartido_screen.dart` | Mapa en vivo de la sesión |
-| `lib/presentation/widgets/grupos/solicitudes_grupo_dialog.dart` | Dialog de solicitudes |
-| `lib/presentation/widgets/grupos/solicitudes_pendientes_dialog.dart` | Dialog de pendientes |
-| `lib/data/repositories/grupo_repository.dart` | Repositorio (acceso directo a Supabase) |
-| `lib/data/models/grupo_ruta_model.dart` | Modelo de grupo |
-| `lib/data/models/sesion_ruta_activa_model.dart` | Modelo de sesión activa |
-| `lib/data/models/participante_sesion_model.dart` | Modelo de participante |
-| `lib/data/models/ubicacion_tiempo_real_model.dart` | Modelo de ubicación GPS |
-| `lib/services/location_tracking_service.dart` | Tracking GPS en segundo plano |
+**Screens**: `grupos_screen.dart`, `detalle_grupo_screen.dart`, `crear_grupo_screen.dart`, `editar_grupo_screen.dart`, `unirse_grupo_screen.dart`, `mapa_compartido_screen.dart`
+**Repository**: `GrupoRepository`
+**State**: GruposBloc for list/detail screens; `MapaCompartidoScreen` uses local StatefulWidget state
 
 ---
 
-## Tablas Involucradas
+## Group Lifecycle
 
-| Tabla | Uso |
-|-------|-----|
-| `grupos_ruta` | Datos del grupo |
-| `miembros_grupo` | Membresía usuario-grupo |
-| `solicitudes_grupo` | Solicitudes de ingreso pendientes |
-| `usuarios_bloqueados_grupo` | Lista negra del grupo |
-| `sesiones_ruta_activa` | Sesiones de rodada en curso |
-| `participantes_sesion` | Usuarios en la sesión |
-| `rutas_sesion` | Destino compartido de la sesión |
-| `ubicaciones_tiempo_real` | GPS en vivo de cada participante |
+### Create a Group
 
----
+1. User fills name, description, optional photo in `crear_grupo_screen.dart`.
+2. `GrupoRepository` inserts into `grupos_ruta` with `creado_por = auth.uid()`.
+3. Database trigger `trigger_agregar_creador_admin` fires → `agregar_creador_como_admin()` inserts creator into `miembros_grupo` with `es_admin = true`.
+4. `generar_codigo_invitacion()` generates a unique 6-character alphanumeric code stored in `codigo_invitacion`.
 
-## Código de Invitación
+### Invite Code Flow
 
-Cada grupo tiene un código único de 6 caracteres sin caracteres ambiguos (sin `I`, `O`, `0`, `1`). Se genera automáticamente con la función SQL `generar_codigo_invitacion()`.
+- The invitation code is displayed in `detalle_grupo_screen.dart` for admins to share.
+- `unirse_grupo_screen.dart` accepts a code input. Matching is done by querying `grupos_ruta WHERE codigo_invitacion = input`.
+- After finding the group, a join request is submitted.
 
-Un usuario puede unirse a un grupo ingresando este código en `UnirseGrupoScreen`.
+### Join Request Flow
 
----
+1. User submits request → INSERT into `solicitudes_grupo` with `estado = 'pendiente'`.
+2. Group admin sees pending requests via `solicitudes_pendientes_dialog.dart` (accessed from `detalle_grupo_screen.dart`).
+3. Admin approves or rejects:
+   - Approved: `estado` → `'aprobada'`, user is inserted into `miembros_grupo`.
+   - Rejected: `estado` → `'rechazada'`, optional `motivo_rechazo` stored.
 
-## Roles
+### Block a User
 
-| Rol | Permisos |
-|-----|----------|
-| **Admin** | Editar grupo, aprobar/rechazar solicitudes, bloquear usuarios, iniciar sesiones, expulsar miembros |
-| **Miembro** | Ver grupo, participar en sesiones, ver solicitudes propias |
-
-El creador queda automáticamente como admin gracias al trigger `trigger_agregar_creador_admin`.
+- Admin can block a member → INSERT into `usuarios_bloqueados_grupo`.
+- Blocked users are excluded from group operations at the application level.
+- The block record stores `bloqueado_por` (admin who acted) and optional `motivo`.
 
 ---
 
-## Flujo de Solicitud de Ingreso
+## Session Lifecycle
 
-```
-Usuario ingresa código → UnirseGrupoScreen
-    → GrupoRepository.crearSolicitud(grupoId, usuarioId)
-    → INSERT solicitudes_grupo (estado='pendiente')
+### Create a Session
 
-Admin ve solicitudes → SolicitudesPendientesDialog
-    → GrupoRepository.aprobarSolicitud(solicitudId)
-    → UPDATE solicitudes_grupo (estado='aprobada')
-    → INSERT miembros_grupo
-```
+1. Session leader (any approved group member) taps "Iniciar sesión" in `detalle_grupo_screen.dart`.
+2. INSERT into `sesiones_ruta_activa` with `estado = 'activa'`, `iniciada_por = auth.uid()`.
+3. Two triggers fire immediately:
+   - `trigger_aprobar_creador` → `aprobar_creador_sesion()`: inserts leader into `participantes_sesion` with `estado_aprobacion = 'aprobado'`.
+   - `trigger_session_started` → `notify_session_started()`: calls `send-session-notification` edge function to notify group members via FCM.
+4. `MapaCompartidoScreen` opens.
 
----
+### Join a Session
 
-## Sesiones de Rodada en Vivo
+1. Member sees the active session in `detalle_grupo_screen.dart`.
+2. Tapping "Unirse" → INSERT into `participantes_sesion` with `estado_aprobacion = 'pendiente'`.
+3. `trigger_member_joined` fires on UPDATE → `notify_member_joined()`: notifies leader via FCM.
+4. Leader approves in the participant panel → UPDATE `estado_aprobacion = 'aprobado'`.
+5. Approved member's GPS tracking activates (`tracking_activo = true`).
 
-### Crear sesión
-```
-Admin → CrearSesionDialog → GrupoRepository.crearSesion()
-    → INSERT sesiones_ruta_activa
-    → Trigger trigger_aprobar_creador
-    → INSERT participantes_sesion (iniciada_por, estado='aprobado')
-    → Trigger trigger_session_started → Push al grupo
-```
+### Finalize a Session
 
-### Unirse a sesión
-```
-Miembro → GrupoRepository.solicitarUnirseASesion()
-    → INSERT participantes_sesion (estado='pendiente')
-
-Admin aprueba → GrupoRepository.aprobarParticipante()
-    → UPDATE participantes_sesion (estado='aprobado')
-    → Trigger trigger_member_joined → Push al líder
-```
-
-### Mapa compartido (`MapaCompartidoScreen`)
-
-La pantalla usa `StatefulWidget` (no BLoC) con suscripciones directas a Supabase Realtime:
-
-```dart
-// Escuchar ubicaciones en tiempo real
-supabase
-  .channel('ubicaciones:$sesionId')
-  .onPostgresChanges(
-    event: PostgresChangeEvent.all,
-    table: 'ubicaciones_tiempo_real',
-    filter: PostgresChangeFilter(type: FilterType.eq, column: 'sesion_id', value: sesionId),
-    callback: (payload) => _actualizarMarcador(payload),
-  )
-  .subscribe();
-```
-
-### Tracking GPS
-
-`LocationTrackingService` ejecuta un **Android Foreground Service** que actualiza la posición cada pocos segundos:
-
-```dart
-// UPSERT en ubicaciones_tiempo_real
-await supabase.from('ubicaciones_tiempo_real').upsert({
-  'sesion_id': sesionId,
-  'usuario_id': userId,
-  'latitud': position.latitude,
-  'longitud': position.longitude,
-  'velocidad': position.speed,
-  'direccion': position.heading,
-});
-```
-
-El canal de notificación del foreground service (`geolocator_channel_01`) se pre-crea en `MainActivity.kt` con `IMPORTANCE_LOW` para garantizar visibilidad.
+- Leader or admin taps "Finalizar sesión" in the participant panel.
+- UPDATE `sesiones_ruta_activa.estado = 'finalizada'`, `fecha_fin = now()`.
+- `trigger_session_ended` fires → `notify_session_ended()`: notifies all participants via FCM.
+- All GPS streams are cancelled.
 
 ---
 
-## Destino Compartido
+## MapaCompartidoScreen Internals
 
-El líder puede fijar un destino que todos los participantes ven en el mapa:
+**File**: `lib/presentation/views/grupos/mapa_compartido_screen.dart`
+**Type**: `StatefulWidget` — NOT BLoC-driven. Uses local state for real-time data because Supabase Realtime streams require direct subscription management in a widget lifecycle.
 
-```dart
-await supabase.from('rutas_sesion').insert({
-  'sesion_id': sesionId,
-  'destino_lat': lat,
-  'destino_lng': lng,
-  'destino_nombre': nombre,
-  'compartida_por': userId,
-});
-```
+### 6 StreamSubscriptions
+
+| # | Subscription | Source Table/Channel | Data |
+|---|-------------|---------------------|------|
+| 1 | participantes | `participantes_sesion` Realtime | Participant list, approval states, tracking flags |
+| 2 | ubicaciones | `ubicaciones_tiempo_real` Realtime | Real-time GPS positions of all participants |
+| 3 | navigationProgress | `progreso_navegacion_tiempo_real` Realtime | Navigation step progress per participant |
+| 4 | rutaCompartida | `rutas_sesion` Realtime | Shared route polyline for the session |
+| 5 | estadoSesion | `sesiones_ruta_activa` Realtime | Session state changes (activa/pausada/finalizada) |
+| 6 | conectado | Connectivity plugin stream | Local network connectivity detection |
+
+All subscriptions are cancelled in `dispose()`.
+
+### Connection States (`_EstadoConexion`)
+
+Used to indicate each participant's GPS freshness based on `ultima_actualizacion` in `ubicaciones_tiempo_real`.
+
+| State | Condition | Visual |
+|-------|-----------|--------|
+| `activo` | Last update < 60 seconds ago | Green indicator |
+| `sinActualizacion` | Last update 60–180 seconds ago | Amber indicator |
+| `sinConexion` | Last update > 180 seconds ago | Grey indicator |
+| `pausado` | User manually paused tracking | Orange indicator |
+
+### Role System
+
+| Variable | Source | Meaning |
+|----------|--------|---------|
+| `_esLider` | `sesion.iniciada_por == currentUserId` | Session leader — full control |
+| `_esAdminGrupo` | `miembros_grupo.es_admin == true` | Group admin — can manage session |
+| `_estaAprobado` | `participantes_sesion.estado_aprobacion == 'aprobado'` | Approved to participate |
+
+### AppBar
+
+- Green pulsing dot when GPS tracking is active (`tracking_activo = true` for current user).
+- "Solicitudes" button (only visible to `_esLider`) — opens `SolicitudesPendientesDialog`.
+- `TextButton.icon` with label:
+  - "Iniciar ruta" — when `_esLider` and no shared route exists.
+  - "Cancelar ruta" — when `_esLider` and a shared route is active.
+- **No overflow menu** — the top-right 3-dot menu was eliminated. All actions are in the participant panel.
+
+### Participant Panel
+
+Embedded, toggleable. Each participant row shows name, connection state indicator, and speed.
+
+For the current user's own row (`esMiUsuario == true`), a 3-dot context menu appears with the following options:
+
+| Action | Visibility Condition |
+|--------|---------------------|
+| "Pausar ubicación" / "Reanudar ubicación" | Always — toggles `tracking_activo` |
+| "Finalizar viaje" | Only when `_navigationSteps != null` (active turn-by-turn navigation) |
+| "SOS / Emergencia" | Always — calls `send-session-notification` with `event_type = 'sos'` |
+| "Salir de la sesión" | Only for non-leader AND non-admin users |
+| "Finalizar sesión" | Only for `_esLider` OR `_esAdminGrupo` |
+
+### Navigation Within a Session
+
+When a shared route exists (`rutas_sesion` record), the leader can start turn-by-turn navigation for the group. Navigation runs as **local state** within `MapaCompartidoScreen`:
+
+- `_navigationSteps` — list of `NavigationStep` objects; `null` means no active navigation.
+- Setting `_navigationSteps != null` activates navigation mode.
+- Voice guidance is provided by `NavigationVoiceService` at 200m and 50m proximity.
+- Off-route detection threshold: 3 seconds off the polyline (50-meter tolerance).
+- Snap-to-polyline is applied for GPS precision on each position update.
+- Progress is streamed to group members via `progreso_navegacion_tiempo_real` (visible in subscription 3).
 
 ---
 
-## Colores de Marcadores
+## RLS Summary for Groups/Sessions
 
-Cada usuario tiene un `color_mapa` (entero 0-9) en su perfil, que determina el color de su marcador en el mapa compartido. Se asigna aleatoriamente al registrarse y se puede cambiar en el perfil.
+### Groups (`grupos_ruta`)
+- SELECT: public (all authenticated users can read groups).
+- INSERT: only creator (`creado_por = auth.uid()`).
+- UPDATE: **true — any authenticated user can update any group** (known gap).
+- DELETE: creator only.
+
+### Group Members (`miembros_grupo`)
+- All operations: `true` — fully permissive at DB level.
+
+### Sessions (`sesiones_ruta_activa`)
+- SELECT: session leader, participants, or any group member.
+- INSERT: leader only (`iniciada_por = auth.uid()`).
+- UPDATE: session leader OR group admin.
+- DELETE: session leader only.
+
+### Session Participants (`participantes_sesion`)
+- SELECT: public.
+- INSERT/UPDATE/DELETE: own record, or session leader.
+
+---
+
+## Edge Cases
+
+### Approval Flow Race Condition
+The leader's automatic approval via trigger (`aprobar_creador_sesion`) inserts into `participantes_sesion` before the screen subscribes. On screen open, the initial fetch retrieves the existing approved record.
+
+### Connection Loss Detection
+`conexion_perdida` flag in `participantes_sesion` (added migration 2026-03-18) is set to `true` by the application when a participant's `_EstadoConexion` transitions to `sinConexion`. This persists across reconnects and is visible to the leader.
+
+### REPLICA IDENTITY FULL
+`participantes_sesion` has `REPLICA IDENTITY FULL` (migration 2026-03-19). This ensures Supabase Realtime DELETE events include the full old row data, allowing the app to identify which participant was removed without an additional query.
+
+### Single Route Per Session
+`rutas_sesion.sesion_id` has a UNIQUE constraint. Attempting to share a second route requires deleting or replacing the existing record.

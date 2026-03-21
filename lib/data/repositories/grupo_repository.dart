@@ -929,7 +929,6 @@ class GrupoRepository {
           'nombre': usuario['nombre'],  // ✅ CORREGIDO: era 'nombre_usuario'
           'apodo': usuario['apodo'],    // ✅ CORREGIDO: era 'apodo_usuario'
           'foto_perfil_url': usuario['foto_perfil_url'],
-          'color_mapa': usuario['color_mapa'],
         });
       }).toList();
     });

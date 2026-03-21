@@ -1,10 +1,12 @@
 # Instalación Local — MotoConnect
 
+> **Plataforma objetivo:** Android únicamente. Los directorios `ios/`, `web/`, `linux/`, `macos/` y `windows/` han sido eliminados del repositorio.
+
 ## Requisitos
 
 | Herramienta | Versión mínima |
 |-------------|----------------|
-| Flutter | 3.x (canal stable) |
+| Flutter | 3.35.3 (canal stable) |
 | Dart | ^3.7.0 |
 | Android Studio / VS Code | Cualquier versión reciente |
 | Android SDK | API 21+ (Android 5.0) |

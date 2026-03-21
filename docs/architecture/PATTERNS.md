@@ -1,247 +1,189 @@
-# Patrones y Convenciones — MotoConnect
+# Design Patterns — MotoConnect
+
+This document describes the design patterns actually used in the codebase as of version 1.2.1+1.
+
+---
 
 ## 1. BLoC Pattern
 
-Todos los BLoCs siguen la estructura `Event → BLoC → State`:
+All state management uses `flutter_bloc`. BLoCs follow the `Event → BLoC → State` structure. States and events extend `Equatable` for value comparison.
 
-```dart
-// Evento
-class EventosLoadRequested extends EventosEvent {}
+### Global vs Per-Screen BLoCs
 
-// BLoC
-class EventosBloc extends Bloc<EventosEvent, EventosState> {
-  EventosBloc(this._getEventsUseCase) : super(EventosState.initial()) {
-    on<EventosLoadRequested>(_onLoad);
-  }
+| BLoC | Scope | Provided at |
+|------|-------|-------------|
+| AuthBloc | Global | `MaterialApp` root via `BlocProvider` |
+| ThemeCubit | Global | `MaterialApp` root via `BlocProvider` |
+| All other BLoCs | Per-screen | `BlocProvider` in the individual screen's widget tree or route |
 
-  Future<void> _onLoad(EventosLoadRequested event, Emitter<EventosState> emit) async {
-    emit(state.copyWith(status: EventosStatus.loading));
-    try {
-      final eventos = await _getEventsUseCase.getUpcoming();
-      emit(state.copyWith(status: EventosStatus.loaded, eventos: eventos));
-    } catch (e) {
-      emit(state.copyWith(status: EventosStatus.error, errorMessage: e.toString()));
-    }
-  }
-}
+Global BLoCs are instantiated once for the app's lifetime. Per-screen BLoCs are created when the screen is pushed and disposed when it is popped.
 
-// Estado
-class EventosState extends Equatable {
-  final EventosStatus status;
-  final List<EventModel> eventos;
-  final String? errorMessage;
-  // ...
-  EventosState copyWith({...}) => EventosState(...);
-}
-```
+### BLoC Access Pattern
 
-**Reglas:**
-- Los estados extienden `Equatable` para comparación eficiente
-- Siempre usar `copyWith` para emitir estados nuevos
-- Un solo tipo de estado con `status` enum (no múltiples clases de estado)
+Screens retrieve global BLoCs via `context.read<AuthBloc>()` or `context.watch<AuthBloc>()`. Per-screen BLoCs are consumed locally.
 
 ---
 
-## 2. Modelos de Datos
+## 2. Clean Architecture — Partial Implementation
 
-Todos los modelos son inmutables con el patrón estándar:
+Clean Architecture is fully implemented **only for the Navigation module**:
 
-```dart
-class EventModel {
-  final String id;
-  final String titulo;
-  final DateTime fecha;  // non-null, siempre requerido
-  final String? descripcion;  // nullable solo si puede ser null en BD
-
-  const EventModel({required this.id, required this.titulo, required this.fecha, this.descripcion});
-
-  factory EventModel.fromJson(Map<String, dynamic> json) => EventModel(
-    id: json['id'] as String,
-    titulo: json['titulo'] as String,
-    fecha: DateTime.parse(json['fecha_hora'] as String),
-    descripcion: json['descripcion'] as String?,
-  );
-
-  Map<String, dynamic> toJson() => {'id': id, 'titulo': titulo, ...};
-
-  EventModel copyWith({String? id, String? titulo, ...}) => EventModel(
-    id: id ?? this.id,
-    titulo: titulo ?? this.titulo,
-  );
-}
+```
+View → BLoC → UseCase → Repository → Supabase / Service
 ```
 
-**Reglas:**
-- Campos `NOT NULL` en la BD → tipo no-nullable en Dart
-- Campos nullable en BD → tipo nullable en Dart (`String?`)
-- No usar `null-aware operators` en campos no-nullables (`?.`, `??`, `!`)
-- Getters de conveniencia para aliases de campo (ej: `String get name => nombreRuta`)
+For all other modules, the UseCase layer was removed during dead code cleanup:
+
+```
+View → BLoC → Repository (if one exists) OR direct Supabase client → Supabase
+```
+
+Modules without repositories (RoutesBloc, EventsBloc, CommunityBloc, ProfileBloc, TalleresBloc) call `Supabase.instance.client` directly from within the BLoC.
+
+This inconsistency is intentional — the removed layers had no logic and were pure pass-throughs.
 
 ---
 
-## 3. Repositorios
+## 3. Immutable Models
 
-Los repositorios solo delegan — no contienen lógica de negocio:
+All data models use:
+- `const` constructors where possible
+- `fromJson(Map<String, dynamic>)` factory constructor
+- `toJson()` method returning `Map<String, dynamic>`
+- `copyWith(...)` method for producing modified copies
 
-```dart
-class EventRepository {
-  final EventApiService _apiService;
-  EventRepository(this._apiService);
+Models are not mutable — BLoC states carry new model instances rather than modifying existing ones.
 
-  Future<List<EventModel>> getUpcomingEvents() => _apiService.getUpcomingEvents();
-  Future<EventModel?> getEventById(String id) => _apiService.getEventById(id);
-  Future<void> createEvent(Map<String, dynamic> data) => _apiService.createEvent(data);
-}
+---
+
+## 4. Supabase Realtime — StatefulWidget Pattern
+
+Supabase Realtime subscriptions are **not used inside BLoCs**. The only real-time UI in the app is `MapaCompartidoScreen`, which is a `StatefulWidget`.
+
+### Why StatefulWidget for Real-Time
+
+BLoCs do not own stream lifecycles well for Supabase Realtime channels because:
+- Realtime channels must be unsubscribed when the widget is disposed.
+- `StatefulWidget.dispose()` provides a clean lifecycle hook for cancelling 6 simultaneous subscriptions.
+- The real-time data is tightly coupled to map marker state managed by `MarkerStateManager`, which is also local to the widget.
+
+### Subscription Management
+
+All 6 `StreamSubscription` objects are stored as fields on the `_MapaCompartidoScreenState` class and cancelled in `dispose()`:
+
+```
+_participantesSubscription?.cancel();
+_ubicacionesSubscription?.cancel();
+_navigationProgressSubscription?.cancel();
+_rutaCompartidaSubscription?.cancel();
+_estadoSesionSubscription?.cancel();
+_conectadoSubscription?.cancel();
 ```
 
 ---
 
-## 4. Use Cases
+## 5. Android Foreground Service Pattern for Background GPS
 
-Los Use Cases contienen la lógica de negocio y validan entradas:
+GPS tracking must continue when the app is in the background. This is handled via geolocator's foreground service support on Android.
 
-```dart
-class CreateEventUseCase {
-  final EventRepository _eventRepository;
-  final UserRepository _userRepository;
-
-  Future<Either<String, EventModel>> execute({required String titulo, ...}) async {
-    // 1. Validar
-    if (titulo.trim().isEmpty) return const Left('El título es requerido');
-
-    // 2. Obtener contexto (usuario actual)
-    final userId = await _getCurrentUserId();
-    if (userId == null) return const Left('Usuario no autenticado');
-
-    // 3. Ejecutar
-    try {
-      final event = await _eventRepository.createEvent({...});
-      return Right(event);
-    } catch (e) {
-      return Left('Error: $e');
-    }
-  }
-}
-```
-
-**Patrón `Either<String, T>`** (con `dartz`): se usa en use cases que pueden fallar con mensajes de error legibles. Otros use cases simplemente lanzan excepciones que el BLoC captura.
-
----
-
-## 5. Pantallas con BLoC
+### Setup in LocationTrackingService
 
 ```dart
-class EventosScreen extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => EventosBloc(GetEventsUseCase(EventRepository(EventApiService())))
-        ..add(EventosLoadRequested()),
-      child: BlocBuilder<EventosBloc, EventosState>(
-        builder: (context, state) {
-          if (state.status == EventosStatus.loading) return const CircularProgressIndicator();
-          if (state.status == EventosStatus.error) return Text(state.errorMessage ?? 'Error');
-          return ListView(children: state.eventos.map((e) => EventCard(e)).toList());
-        },
-      ),
-    );
-  }
-}
-```
-
----
-
-## 6. Supabase Realtime (Sesiones en Vivo)
-
-Las pantallas que usan Supabase Realtime (streams) usan `StatefulWidget` con suscripciones directas:
-
-```dart
-class _MapaCompartidoState extends State<MapaCompartidoScreen> {
-  RealtimeChannel? _channel;
-
-  @override
-  void initState() {
-    super.initState();
-    _channel = supabase
-      .channel('ubicaciones:${widget.sesionId}')
-      .onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
-        table: 'ubicaciones_tiempo_real',
-        filter: PostgresChangeFilter(type: FilterType.eq, column: 'sesion_id', value: widget.sesionId),
-        callback: (payload) => setState(() => _actualizarMarcador(payload)),
-      )
-      .subscribe();
-  }
-
-  @override
-  void dispose() {
-    _channel?.unsubscribe();
-    super.dispose();
-  }
-}
-```
-
----
-
-## 7. Constantes en lugar de Strings Mágicos
-
-```dart
-// CORRECTO
-supabase.from(ApiConstants.eventsTable).select();
-Navigator.pushNamed(context, RouteConstants.events);
-
-// INCORRECTO
-supabase.from('eventos').select();
-Navigator.pushNamed(context, '/eventos');
-```
-
----
-
-## 8. Navegación Nombrada
-
-Todas las rutas están registradas en `main.dart` y sus nombres en `RouteConstants`:
-
-```dart
-// Navegar con argumentos
-Navigator.pushNamed(context, '/evento-detalle', arguments: eventId);
-
-// Recibir argumentos
-final eventId = ModalRoute.of(context)!.settings.arguments as String;
-```
-
----
-
-## 9. Manejo de Errores en Pantalla
-
-```dart
-BlocListener<EventosBloc, EventosState>(
-  listenWhen: (prev, curr) => curr.status == EventosStatus.error,
-  listener: (context, state) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(state.errorMessage ?? 'Error desconocido')),
-    );
-  },
-  child: ...,
+// ForegroundNotificationConfig passed to geolocator's getPositionStream
+ForegroundNotificationConfig(
+  notificationChannelName: 'geolocator_channel_01',
+  notificationTitle: 'MotoConnect',
+  notificationText: 'Tracking your location...',
+  enableWakeLock: true,
 )
 ```
 
+### Notification Channel Pre-Creation Pattern
+
+geolocator creates `geolocator_channel_01` with `IMPORTANCE_NONE` if it does not already exist, making the foreground service notification invisible and potentially causing issues on some devices.
+
+**Fix**: `MainActivity.kt` pre-creates all three notification channels **before** any Flutter plugin can create them, using the correct importance levels:
+
+```kotlin
+// MainActivity.kt — channel creation in configureFlutterEngine()
+createNotificationChannel(
+    "geolocator_channel_01",
+    "Location Tracking",
+    NotificationManager.IMPORTANCE_LOW   // was IMPORTANCE_NONE without this fix
+)
+createNotificationChannel(
+    "eventos_channel",
+    "Eventos",
+    NotificationManager.IMPORTANCE_HIGH
+)
+createNotificationChannel(
+    "sesiones_channel",
+    "Sesiones y SOS",
+    NotificationManager.IMPORTANCE_HIGH
+)
+```
+
+If geolocator tries to create `geolocator_channel_01` after this, Android ignores the call because the channel already exists with its configured importance.
+
 ---
 
-## 10. Ciclo de Vida de Controladores en Diálogos
+## 6. Permission Handling — Import Conflict Resolution
 
-Los `TextEditingController` deben pertenecer al `StatefulWidget` que los usa, nunca crearlos fuera y pasarlos al diálogo:
+Both `permission_handler` and `geolocator` export a `ServiceStatus` enum. This causes a compile error when both are imported in the same file.
+
+**Pattern used**: `hide ServiceStatus` on the `permission_handler` import:
 
 ```dart
-// CORRECTO — el diálogo es dueño del controller
-class _EditarPublicacionDialog extends StatefulWidget {...}
-class _EditarPublicacionDialogState extends State<_EditarPublicacionDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() { super.initState(); _controller = TextEditingController(text: widget.contenido); }
-
-  @override
-  void dispose() { _controller.dispose(); super.dispose(); }
-}
+import 'package:permission_handler/permission_handler.dart' hide ServiceStatus;
+import 'package:geolocator/geolocator.dart'; // ServiceStatus comes from here
 ```
+
+This is applied consistently in files that use both packages.
+
+---
+
+## 7. Repository Pattern
+
+Repositories encapsulate all Supabase query logic for a domain entity. They return typed model objects and throw typed exceptions rather than exposing raw Supabase responses.
+
+The 4 repositories that exist:
+- `GrupoRepository` — groups, sessions, participants, real-time location upserts, shared routes
+- `NavigationRepository` — navigation sessions, progress
+- `EventRepository` — events, participation
+- `AuthRepository` — sign in, sign up, Google OAuth, sign out
+
+BLoCs that bypass repositories (RoutesBloc, EventsBloc, CommunityBloc, ProfileBloc, TalleresBloc) call `Supabase.instance.client` directly.
+
+---
+
+## 8. Theme Pattern (ThemeCubit)
+
+Theme preference is persisted with SharedPreferences. ThemeCubit is global (provided at app root).
+
+- `ThemeCubit.toggleTheme()` switches between light and dark.
+- `AppTheme.lightTheme` and `AppTheme.darkTheme` are defined in `lib/core/theme/app_theme.dart`.
+- The theme selector UI is in `profile_screen.dart`.
+- On app launch, `ThemeCubit` reads the saved preference from SharedPreferences.
+
+---
+
+## 9. Deep Links (app_links)
+
+The `app_links` package handles incoming deep links (e.g., group invitation links). The link is received in `main.dart` and routed to the appropriate screen.
+
+---
+
+## 10. What Was Removed (Not Patterns to Use)
+
+The following patterns existed in earlier versions and were removed in the MotoConnect_1.2.0 branch cleanup. Do not reintroduce them:
+
+| Removed | Reason |
+|---------|--------|
+| HomeBloc | Never instantiated — dead code |
+| UseCase layer for Auth, Routes, Community, Talleres, Events | Pure pass-throughs with no logic |
+| TallerRepository, PostRepository, UserRepository, RouteRepository | BLoCs bypassed them entirely |
+| RouteApiService, TallerApiService, UserApiService, PostApiService | Unused |
+| CacheService, StorageService, ProfileService | Unused |
+| GoogleRoadsService | Replaced by GoogleDirectionsService step polylines |
+| ErrorHandler, Validators, AppConstants utilities | Unused |
+| lib/utils/map_colors.dart | color_mapa feature removed |
