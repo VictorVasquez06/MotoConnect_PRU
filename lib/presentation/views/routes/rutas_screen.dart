@@ -339,15 +339,15 @@ class _RutasViewState extends State<_RutasView> {
                 Expanded(
                   child: TextField(
                     controller: _searchController,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                     onChanged: (value) {
                       context.read<RoutesBloc>().add(RoutesSearchQueryChanged(value));
                     },
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: "Buscar ubicación...",
-                      hintStyle: TextStyle(color: Colors.white70),
+                      hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       border: InputBorder.none,
-                      contentPadding: EdgeInsets.all(15),
+                      contentPadding: const EdgeInsets.all(15),
                     ),
                   ),
                 ),
@@ -360,7 +360,7 @@ class _RutasViewState extends State<_RutasView> {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               constraints: const BoxConstraints(maxHeight: 200),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: ListView.builder(
@@ -368,10 +368,10 @@ class _RutasViewState extends State<_RutasView> {
                 shrinkWrap: true,
                 itemBuilder: (context, index) {
                   return ListTile(
-                    leading: const Icon(Icons.location_on, color: Colors.black),
+                    leading: Icon(Icons.location_on, color: Theme.of(context).colorScheme.onSurface),
                     title: Text(
                       state.predictions[index].description ?? "",
-                      style: const TextStyle(color: Colors.black),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                     ),
                     onTap: () {
                       FocusScope.of(context).unfocus();

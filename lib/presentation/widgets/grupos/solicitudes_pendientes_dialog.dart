@@ -6,7 +6,6 @@ library;
 
 import 'package:flutter/material.dart';
 import '../../../data/models/participante_sesion_model.dart';
-import '../../../utils/map_colors.dart';
 
 class SolicitudesPendientesDialog extends StatelessWidget {
   final List<ParticipanteSesionModel> solicitudes;
@@ -70,9 +69,7 @@ class SolicitudesPendientesDialog extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: solicitud.colorMapa != null
-              ? MapColors.getColorUI(solicitud.colorMapa!)
-              : Colors.grey,
+          backgroundColor: Colors.teal,
           backgroundImage: solicitud.fotoPerfilUrl != null
               ? NetworkImage(solicitud.fotoPerfilUrl!)
               : null,
@@ -88,7 +85,7 @@ class SolicitudesPendientesDialog extends StatelessWidget {
         ),
         subtitle: Text(
           _formatFechaSolicitud(solicitud.fechaSolicitud),
-          style: TextStyle(color: Colors.grey[600], fontSize: 12),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
           overflow: TextOverflow.ellipsis,
           maxLines: 1,
         ),

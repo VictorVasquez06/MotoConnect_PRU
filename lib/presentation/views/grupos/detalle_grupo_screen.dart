@@ -349,14 +349,14 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.orange),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.warning, color: Colors.orange),
-                  SizedBox(width: 8),
+                  const Icon(Icons.warning, color: Colors.orange),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'El código anterior dejará de funcionar inmediatamente.',
-                      style: TextStyle(fontSize: 13),
+                      style: TextStyle(fontSize: 13, color: Colors.orange[900]),
                     ),
                   ),
                 ],
@@ -439,12 +439,12 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.grey[200],
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
+                child: Text(
                   'Tú',
-                  style: TextStyle(fontSize: 10, color: Colors.grey),
+                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
           ],
@@ -509,7 +509,7 @@ class _DetalleGrupoScreenState extends State<DetalleGrupoScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.route, size: 80, color: Colors.grey[400]),
+            Icon(Icons.route, size: 80, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 16),
             const Text('No hay sesiones activas'),
             const SizedBox(height: 8),

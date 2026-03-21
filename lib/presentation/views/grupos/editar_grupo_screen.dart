@@ -168,7 +168,7 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                           children: [
                             CircleAvatar(
                               radius: 60,
-                              backgroundColor: Colors.grey[300],
+                              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                               backgroundImage: _imagenSeleccionada != null
                                   ? FileImage(_imagenSeleccionada!)
                                   : (widget.grupo.fotoUrl != null
@@ -179,7 +179,7 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                                   ? Icon(
                                       Icons.group,
                                       size: 50,
-                                      color: Colors.grey[600],
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                                     )
                                   : null,
                             ),
@@ -209,7 +209,7 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 32),

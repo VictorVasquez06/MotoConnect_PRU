@@ -127,6 +127,33 @@ class NavigationStep {
   // GETTERS CALCULADOS PARA UI
   // ========================================
 
+  /// Instrucción lista para mostrar en UI: sin HTML y con abreviaciones expandidas.
+  ///
+  /// Google Directions API puede devolver HTML y abreviaciones colombianas
+  /// ("Cra.", "Cll.", etc.) aunque se solicite en español. Este getter
+  /// normaliza el texto antes de mostrarlo en pantalla.
+  String get displayInstruction => _expandAbbreviations(_removeHtmlTags(instruction));
+
+  String _removeHtmlTags(String text) => text
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', 'y')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .trim();
+
+  String _expandAbbreviations(String text) => text
+      .replaceAll(RegExp(r'\bCra\.?\s*', caseSensitive: false), 'Carrera ')
+      .replaceAll(RegExp(r'\bCll\.?\s*', caseSensitive: false), 'Calle ')
+      .replaceAll(RegExp(r'\bCl\.?\s*', caseSensitive: false), 'Calle ')
+      .replaceAll(RegExp(r'\bKr\.?\s*', caseSensitive: false), 'Carrera ')
+      .replaceAll(RegExp(r'\bAv\.?\s*', caseSensitive: false), 'Avenida ')
+      .replaceAll(RegExp(r'\bDg\.?\s*', caseSensitive: false), 'Diagonal ')
+      .replaceAll(RegExp(r'\bTv\.?\s*', caseSensitive: false), 'Transversal ')
+      .replaceAll(RegExp(r'\bKm\.?\s*', caseSensitive: false), 'kilómetro ')
+      .replaceAll(RegExp(r'\bNro\.?\s*', caseSensitive: false), 'número ')
+      .trim();
+
   /// Texto formateado de distancia
   String get distanceText {
     if (distanceMeters < 1000) {

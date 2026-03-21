@@ -36,10 +36,10 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
         actions: [
           TextButton(
             onPressed: _saveRoute,
-            child: const Text(
+            child: Text(
               'GUARDAR',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -284,9 +284,9 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
         Container(
           height: 250,
           decoration: BoxDecoration(
-            color: Colors.grey[300],
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey[400]!),
+            border: Border.all(color: Theme.of(context).colorScheme.outline),
           ),
           child: InkWell(
             onTap: () {
@@ -297,16 +297,16 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.map, size: 64, color: Colors.grey[600]),
+                  Icon(Icons.map, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(height: 16),
                   Text(
                     'Toca para abrir el mapa',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'Traza tu ruta en el mapa interactivo',
-                    style: TextStyle(color: Colors.grey[500], fontSize: 14),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
                   ),
                 ],
               ),
@@ -348,17 +348,17 @@ class _CreateRouteScreenState extends State<CreateRouteScreen> {
                     Icon(
                       Icons.location_on_outlined,
                       size: 48,
-                      color: Colors.grey[400],
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'No hay puntos de interés',
-                      style: TextStyle(color: Colors.grey[600]),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Agrega lugares interesantes en tu ruta',
-                      style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                     ),
                   ],
                 ),

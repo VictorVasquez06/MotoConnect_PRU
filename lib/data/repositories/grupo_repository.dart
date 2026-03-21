@@ -811,7 +811,7 @@ class GrupoRepository {
     // Fetch datos de usuarios en una sola query (batch)
     final usuarios = await _supabase
         .from('usuarios')
-        .select('id, nombre, apodo, foto_perfil_url, color_mapa')
+        .select('id, nombre, apodo, foto_perfil_url')
         .inFilter('id', userIds);
 
     debugPrint('🔍 DEBUG Solicitudes Pendientes:');
@@ -833,7 +833,6 @@ class GrupoRepository {
         'nombre': usuario['nombre'],
         'apodo': usuario['apodo'],
         'foto_perfil_url': usuario['foto_perfil_url'],
-        'color_mapa': usuario['color_mapa'],
       });
     }).toList();
   }
@@ -906,7 +905,7 @@ class GrupoRepository {
       // Fetch datos de usuarios en una sola query (batch)
       final usuarios = await _supabase
           .from('usuarios')
-          .select('id, nombre, apodo, foto_perfil_url, color_mapa')
+          .select('id, nombre, apodo, foto_perfil_url')
           .inFilter('id', userIds);
 
       debugPrint('🔍 DEBUG Stream Participantes:');
@@ -979,6 +978,7 @@ class GrupoRepository {
   Future<void> cambiarEstadoTracking({
     required String sesionId,
     required bool activo,
+    bool conexionPerdida = false,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
 
@@ -990,7 +990,33 @@ class GrupoRepository {
         .from('participantes_sesion')
         .update({
           'tracking_activo': activo,
+          'conexion_perdida': conexionPerdida,
         })
+        .eq('sesion_id', sesionId)
+        .eq('usuario_id', userId);
+  }
+
+  /// Salir de una sesión como participante
+  ///
+  /// Elimina la ubicación del usuario y su registro de participación.
+  Future<void> salirDeSesion(String sesionId) async {
+    final userId = _supabase.auth.currentUser?.id;
+
+    if (userId == null) {
+      throw Exception('Usuario no autenticado');
+    }
+
+    // Eliminar ubicación del usuario en la sesión
+    await _supabase
+        .from('ubicaciones_tiempo_real')
+        .delete()
+        .eq('sesion_id', sesionId)
+        .eq('usuario_id', userId);
+
+    // Eliminar de participantes
+    await _supabase
+        .from('participantes_sesion')
+        .delete()
         .eq('sesion_id', sesionId)
         .eq('usuario_id', userId);
   }

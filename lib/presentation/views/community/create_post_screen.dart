@@ -62,10 +62,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           actions: [
             TextButton(
               onPressed: _publishPost,
-              child: const Text(
+              child: Text(
                 'PUBLICAR',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onPrimary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -124,7 +124,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   ),
                   Text(
                     'Publicando en la comunidad',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                   ),
                 ],
               ),
@@ -162,7 +162,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   },
                   selectedColor: Theme.of(context).primaryColor,
                   labelStyle: TextStyle(
-                    color: isSelected ? Colors.white : Colors.black87,
+                    color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
                     fontWeight:
                         isSelected ? FontWeight.bold : FontWeight.normal,
                   ),
@@ -258,9 +258,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             child: Container(
               height: 120,
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey[300]!, width: 2),
+                border: Border.all(color: Theme.of(context).colorScheme.outline, width: 2),
                 borderRadius: BorderRadius.circular(12),
-                color: Colors.grey[50],
+                color: Theme.of(context).colorScheme.surface,
               ),
               child: Center(
                 child: Column(
@@ -269,12 +269,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     Icon(
                       Icons.add_photo_alternate_outlined,
                       size: 48,
-                      color: Colors.grey[400],
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Agrega hasta 5 imágenes',
-                      style: TextStyle(color: Colors.grey[600], fontSize: 14),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
                     ),
                   ],
                 ),
@@ -296,11 +296,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       width: 120,
                       margin: const EdgeInsets.only(right: 8),
                       decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey[300]!, width: 2),
+                        border: Border.all(color: Theme.of(context).colorScheme.outline, width: 2),
                         borderRadius: BorderRadius.circular(12),
-                        color: Colors.grey[50],
+                        color: Theme.of(context).colorScheme.surface,
                       ),
-                      child: Icon(Icons.add, size: 32, color: Colors.grey[400]),
+                      child: Icon(Icons.add, size: 32, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   );
                 }
@@ -312,7 +312,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       margin: const EdgeInsets.only(right: 8),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
-                        color: Colors.grey[300],
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         image: DecorationImage(
                           image: NetworkImage(_selectedImages[index]),
                           fit: BoxFit.cover,
@@ -339,7 +339,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         const SizedBox(height: 8),
         Text(
           '${_selectedImages.length}/5 imágenes',
-          style: TextStyle(color: Colors.grey[600], fontSize: 12),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
         ),
       ],
     );

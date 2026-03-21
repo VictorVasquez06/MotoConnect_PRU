@@ -13,26 +13,34 @@ import '../../../data/models/navigation_session.dart';
 
 class NavigationSummaryBottomSheet extends StatelessWidget {
   final NavigationSession session;
+
+  /// Distancia real recorrida en metros (incluye todos los desvíos).
+  /// Proviene de NavigationState.realizedDistanceMeters, no de session.totalDistanceMeters.
+  final double realizedDistanceMeters;
+
   final VoidCallback onClose;
   final VoidCallback onSave;
 
   const NavigationSummaryBottomSheet({
     super.key,
     required this.session,
+    required this.realizedDistanceMeters,
     required this.onClose,
     required this.onSave,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.only(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(24),
           topRight: Radius.circular(24),
         ),
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(
             color: Colors.black26,
             blurRadius: 10,
@@ -40,7 +48,12 @@ class NavigationSummaryBottomSheet extends StatelessWidget {
           ),
         ],
       ),
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        top: 24,
+        bottom: 24 + bottomPadding,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -49,7 +62,7 @@ class NavigationSummaryBottomSheet extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.grey[300],
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -74,12 +87,12 @@ class NavigationSummaryBottomSheet extends StatelessWidget {
           const SizedBox(height: 16),
 
           // Título principal
-          const Text(
+          Text(
             '¡Has llegado a tu destino!',
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: Colors.black87,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
             textAlign: TextAlign.center,
           ),
@@ -91,7 +104,7 @@ class NavigationSummaryBottomSheet extends StatelessWidget {
             'Fin de ruta',
             style: TextStyle(
               fontSize: 16,
-              color: Colors.grey[600],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
 
@@ -117,7 +130,7 @@ class NavigationSummaryBottomSheet extends StatelessWidget {
                 child: _MetricCard(
                   icon: Icons.route,
                   label: 'Distancia recorrida',
-                  value: _formatDistance(session.totalDistanceMeters),
+                  value: _formatDistance(realizedDistanceMeters),
                   color: Colors.teal,
                 ),
               ),
@@ -135,17 +148,17 @@ class NavigationSummaryBottomSheet extends StatelessWidget {
                   onPressed: onClose,
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    side: BorderSide(color: Colors.grey[400]!),
+                    side: BorderSide(color: Theme.of(context).colorScheme.outline),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Cerrar ruta',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -251,7 +264,7 @@ class _MetricCard extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.grey[700],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),

@@ -171,13 +171,13 @@ class _EventosScreenBodyState extends State<_EventosScreenBody> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.event_busy, size: 64, color: Colors.grey[400]),
+            Icon(Icons.event_busy, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 16),
             Text(
               _searchQuery.isEmpty
                   ? 'No hay eventos próximos'
                   : 'Sin resultados para "$_searchQuery"',
-              style: TextStyle(fontSize: 18, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
           ],
@@ -249,9 +249,9 @@ class _EventCard extends StatelessWidget {
                 errorBuilder: (context, error, stackTrace) {
                   return Container(
                     height: 150,
-                    color: Colors.grey[300],
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
                     child:
-                        const Icon(Icons.event, size: 60, color: Colors.grey),
+                        Icon(Icons.event, size: 60, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   );
                 },
               )

@@ -128,6 +128,16 @@ class RoutesErrorCleared extends RoutesEvent {
   const RoutesErrorCleared();
 }
 
+/// Marcador de destino arrastrado a nueva posición
+class RoutesMarkerDragged extends RoutesEvent {
+  const RoutesMarkerDragged(this.newPosition);
+
+  final LatLng newPosition;
+
+  @override
+  List<Object?> get props => [newPosition];
+}
+
 /// Evento interno: Actualización de ubicación durante seguimiento
 class _RoutesLocationUpdated extends RoutesEvent {
   const _RoutesLocationUpdated(this.position);

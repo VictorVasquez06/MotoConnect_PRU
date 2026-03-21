@@ -76,7 +76,7 @@ class _CrearGrupoScreenState extends State<CrearGrupoScreen> {
                             children: [
                               CircleAvatar(
                                 radius: 60,
-                                backgroundColor: Colors.grey[800],
+                                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                                 backgroundImage: _imagenSeleccionada != null
                                     ? FileImage(_imagenSeleccionada!)
                                     : null,
@@ -84,7 +84,7 @@ class _CrearGrupoScreenState extends State<CrearGrupoScreen> {
                                     ? Icon(
                                         Icons.group,
                                         size: 50,
-                                        color: Colors.grey[500],
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       )
                                     : null,
                               ),
@@ -114,7 +114,7 @@ class _CrearGrupoScreenState extends State<CrearGrupoScreen> {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey[500],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -127,7 +127,7 @@ class _CrearGrupoScreenState extends State<CrearGrupoScreen> {
                       Text(
                         'Invita a tus amigos y compartan su ubicación en tiempo real',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.grey[600],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -276,7 +276,7 @@ class _CrearGrupoScreenState extends State<CrearGrupoScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.grey[200],
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -290,10 +290,10 @@ class _CrearGrupoScreenState extends State<CrearGrupoScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Comparte este código con tus amigos para que se unan',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),

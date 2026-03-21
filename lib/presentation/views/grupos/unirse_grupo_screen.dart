@@ -47,7 +47,7 @@ class _UnirseGrupoScreenState extends State<UnirseGrupoScreen> {
                       Text(
                         'Ingresa el código de invitación que te compartieron',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.grey[600],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -122,19 +122,19 @@ class _UnirseGrupoScreenState extends State<UnirseGrupoScreen> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              const Text(
+                              Text(
                                 '• El código debe tener exactamente 6 caracteres',
-                                style: TextStyle(color: Colors.black),
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 '• Solo puedes unirte a grupos activos',
-                                style: TextStyle(color: Colors.black),
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 '• Una vez dentro, podrás compartir tu ubicación',
-                                style: TextStyle(color: Colors.black),
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                               ),
                             ],
                           ),
@@ -181,7 +181,7 @@ class _UnirseGrupoScreenState extends State<UnirseGrupoScreen> {
                     const SizedBox(height: 16),
                     Text(
                       'Tu solicitud ha sido enviada.',
-                      style: TextStyle(color: Colors.grey[600]),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),

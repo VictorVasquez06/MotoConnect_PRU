@@ -603,7 +603,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey[300]!),
+                          border: Border.all(color: Theme.of(context).colorScheme.outline),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Column(
@@ -629,7 +629,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                     : 'Solo miembros del grupo pueden ver y unirse',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: Colors.grey[600],
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                               value: _isPublic,
@@ -757,10 +757,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                   // Dirección de Google Places
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.location_on,
                         size: 20,
-                        color: Colors.grey,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -775,7 +775,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     const SizedBox(height: 8),
                     Text(
                       'Lat: ${latitud.toStringAsFixed(4)}, Lng: ${longitud.toStringAsFixed(4)}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -812,7 +812,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         Container(
           height: 200,
           decoration: BoxDecoration(
-            color: Colors.grey[200],
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
           ),
           child:
@@ -837,8 +837,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       },
                     ),
                   )
-                  : const Center(
-                    child: Icon(Icons.image, size: 64, color: Colors.grey),
+                  : Center(
+                    child: Icon(Icons.image, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
         ),
         const SizedBox(height: 8),

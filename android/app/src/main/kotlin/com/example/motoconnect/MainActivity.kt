@@ -83,12 +83,31 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Cancela la notificación de tracking (red de seguridad).
-     * Normalmente geolocator la remueve al detener el foreground service.
+     * Detiene el foreground service de geolocator y cancela la notificación de tracking.
+     *
+     * Problema: notificationManager.cancel() no puede cancelar una notificación mientras
+     * el foreground service que la creó sigue en ejecución. Por eso primero detenemos
+     * el servicio (lo que llama stopForeground() internamente), y luego cancelamos.
+     * Un segundo cancel diferido actúa como red de seguridad para la carrera async.
      */
     private fun hideTrackingNotification() {
+        // Detener el foreground service de geolocator para que libere la notificación
+        try {
+            stopService(
+                Intent().setClassName(
+                    packageName,
+                    "com.baseflow.geolocator.GeolocatorLocationService"
+                )
+            )
+        } catch (_: Exception) { }
+
         val notificationManager = getSystemService(NotificationManager::class.java)
         notificationManager.cancel(NOTIFICATION_ID)
+
+        // Cancel diferido: red de seguridad por si stopForeground() aún no completó
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            notificationManager.cancel(NOTIFICATION_ID)
+        }, 1000)
     }
 
     /**

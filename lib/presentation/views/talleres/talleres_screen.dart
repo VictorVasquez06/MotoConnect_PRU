@@ -107,20 +107,20 @@ class _TalleresView extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.build_circle_outlined,
               size: 60,
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               "No hay talleres registrados.",
-              style: TextStyle(fontSize: 16, color: Colors.grey),
+              style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
             Text(
               "¡Sé el primero en agregar uno!",
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -239,7 +239,7 @@ class _TalleresView extends StatelessWidget {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey),
+                          border: Border.all(color: Theme.of(context).colorScheme.outline),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Row(
@@ -251,8 +251,8 @@ class _TalleresView extends StatelessWidget {
                                 style: TextStyle(
                                   color:
                                       selectedAddressString == null
-                                          ? Colors.grey
-                                          : Colors.black,
+                                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                                          : Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                             ),
@@ -580,7 +580,7 @@ class _TallerCard extends StatelessWidget {
                           "Por: $nombreCreador",
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontStyle: FontStyle.italic,
-                            color: Colors.grey[700],
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                     ],
@@ -603,7 +603,7 @@ class _TallerCard extends StatelessWidget {
                       ),
                     if (esCreador)
                       PopupMenuButton<String>(
-                        icon: Icon(Icons.more_vert, color: Colors.grey[600]),
+                        icon: Icon(Icons.more_vert, color: Theme.of(context).colorScheme.onSurfaceVariant),
                         tooltip: "Más opciones",
                         onSelected: (value) {
                           if (value == 'editar') {
@@ -644,7 +644,7 @@ class _TallerCard extends StatelessWidget {
             if (direccion.isNotEmpty)
               Row(
                 children: [
-                  Icon(Icons.location_on_outlined, color: Colors.grey[700], size: 18),
+                  Icon(Icons.location_on_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -670,7 +670,7 @@ class _TallerCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4.0),
                 child: Row(
                   children: [
-                    Icon(Icons.phone_outlined, color: Colors.grey[700], size: 18),
+                    Icon(Icons.phone_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -686,7 +686,7 @@ class _TallerCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4.0),
                 child: Row(
                   children: [
-                    Icon(Icons.access_time_outlined, color: Colors.grey[700], size: 18),
+                    Icon(Icons.access_time_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(

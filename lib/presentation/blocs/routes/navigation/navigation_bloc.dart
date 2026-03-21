@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'dart:io' show Platform;
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,6 +8,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../data/models/navigation_session.dart';
 import '../../../../data/models/navigation_step.dart';
+import '../../../../data/services/navigation/navigation_tracking_service.dart';
 import '../../../../domain/usecases/navigation/start_navigation_usecase.dart';
 import '../../../../domain/usecases/navigation/update_navigation_progress_usecase.dart';
 import '../../../../domain/usecases/navigation/pause_navigation_usecase.dart';
@@ -20,13 +22,6 @@ part 'navigation_event.dart';
 part 'navigation_state.dart';
 
 /// NavigationBloc - Gestiona el estado de navegación Turn-by-Turn
-///
-/// Este BLoC reemplaza a NavigationViewModel.
-/// Es responsable de:
-/// - Iniciar/pausar/reanudar/finalizar navegación
-/// - Actualizar progreso en tiempo real
-/// - Detectar desvíos y recalcular rutas
-/// - Manejar anuncios de voz
 class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   NavigationBloc({
     required StartNavigationUseCase startNavigationUseCase,
@@ -37,14 +32,15 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     required RecalculateRouteUseCase recalculateRouteUseCase,
     required LocationTrackingService locationService,
     required NavigationVoiceService voiceService,
+    required NavigationTrackingService trackingService,
   })  : _startNavigationUseCase = startNavigationUseCase,
         _updateProgressUseCase = updateProgressUseCase,
         _pauseNavigationUseCase = pauseNavigationUseCase,
         _resumeNavigationUseCase = resumeNavigationUseCase,
         _endNavigationUseCase = endNavigationUseCase,
         _recalculateRouteUseCase = recalculateRouteUseCase,
-        _locationService = locationService,
         _voiceService = voiceService,
+        _trackingService = trackingService,
         super(const NavigationState()) {
     on<NavigationStartRequested>(_onStartRequested);
     on<NavigationPauseRequested>(_onPauseRequested);
@@ -67,32 +63,50 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   final ResumeNavigationUseCase _resumeNavigationUseCase;
   final EndNavigationUseCase _endNavigationUseCase;
   final RecalculateRouteUseCase _recalculateRouteUseCase;
-  final LocationTrackingService _locationService;
   final NavigationVoiceService _voiceService;
+  final NavigationTrackingService _trackingService;
 
-  /// Stream subscription de ubicación
   StreamSubscription<Position>? _locationSubscription;
-
-  /// Timer para anuncios periódicos de progreso
   Timer? _progressAnnouncementTimer;
+
+  /// Timestamp cuando se detectó salida de ruta (para auto-recalcular)
+  DateTime? _offRouteSince;
+
+  // ── Voice announcement state ────────────────────────────────────────────
+  // Centralizar aquí el control de cuándo anunciar evita la lógica fragmentada
+  // entre el BLoC y el servicio de voz, que era la causa raíz de las repeticiones.
+
+  /// Índice del último paso que ya fue anunciado al cambiar de paso.
+  int? _lastAnnouncedStepIndex;
+
+  /// true si ya se emitió el aviso de "200 metros" para el paso actual.
+  bool _proximity200Fired = false;
+
+  /// true si ya se emitió el aviso de "50 metros" para el paso actual.
+  bool _proximity50Fired = false;
+
+  /// Segundos fuera de ruta antes de recalcular automáticamente.
+  /// 3s = balance entre falsos positivos (GPS drift, rotondas) y reacción rápida.
+  /// A 60 km/h, 3s = ~50m recorridos en dirección incorrecta antes de recalcular.
+  static const int _offRouteTriggerSeconds = 3;
 
   // ========================================
   // HANDLERS
   // ========================================
 
-  /// Inicia la navegación
   Future<void> _onStartRequested(
     NavigationStartRequested event,
     Emitter<NavigationState> emit,
   ) async {
     try {
+      _offRouteSince = null;
+
       emit(state.copyWith(
         status: NavigationStatus.planning,
         isCalculating: true,
         clearError: true,
       ));
 
-      // Ejecutar UseCase
       final session = await _startNavigationUseCase.execute(
         destination: event.destination,
         destinationName: event.destinationName,
@@ -104,29 +118,31 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         status: NavigationStatus.navigating,
         currentSession: session,
         isCalculating: false,
+        remainingPolyline: session.completePolyline,
+        realizedTrack: const [],
+        realizedDistanceMeters: 0.0, // Reset al iniciar nueva navegación
       ));
 
-      // Inicializar voz
       await _voiceService.initialize();
 
-      // Anunciar primera instrucción
+      // Marcar el paso inicial como ya anunciado para que _onLocationUpdated
+      // no lo repita al recibir las primeras actualizaciones de GPS.
+      _lastAnnouncedStepIndex = session.currentStepIndex;
+      _proximity200Fired = false;
+      _proximity50Fired = false;
+
       if (session.currentStep != null) {
         await _voiceService.announceInstruction(
           session.currentStep!.instruction,
           session.currentStep!.distanceText,
-          stepIndex: session.currentStepIndex,
         );
       }
 
-      // Iniciar tracking de ubicación
       await _startLocationTracking();
 
-      // Iniciar anuncios periódicos cada 2 minutos
       _progressAnnouncementTimer = Timer.periodic(
         const Duration(minutes: 2),
-        (timer) {
-          add(const _NavigationProgressAnnouncement());
-        },
+        (timer) => add(const _NavigationProgressAnnouncement()),
       );
     } catch (e) {
       emit(state.copyWith(
@@ -138,7 +154,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     }
   }
 
-  /// Pausa la navegación
   Future<void> _onPauseRequested(
     NavigationPauseRequested event,
     Emitter<NavigationState> emit,
@@ -149,14 +164,11 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       await _pauseNavigationUseCase.execute(state.currentSession!.id);
       emit(state.copyWith(status: NavigationStatus.paused));
     } catch (e) {
-      emit(state.copyWith(
-        errorMessage: 'Error al pausar: ${e.toString()}',
-      ));
+      emit(state.copyWith(errorMessage: 'Error al pausar: ${e.toString()}'));
       debugPrint('Error en NavigationBloc._onPauseRequested: $e');
     }
   }
 
-  /// Reanuda la navegación
   Future<void> _onResumeRequested(
     NavigationResumeRequested event,
     Emitter<NavigationState> emit,
@@ -165,16 +177,14 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
     try {
       await _resumeNavigationUseCase.execute(state.currentSession!.id);
+      _offRouteSince = null;
       emit(state.copyWith(status: NavigationStatus.navigating));
     } catch (e) {
-      emit(state.copyWith(
-        errorMessage: 'Error al reanudar: ${e.toString()}',
-      ));
+      emit(state.copyWith(errorMessage: 'Error al reanudar: ${e.toString()}'));
       debugPrint('Error en NavigationBloc._onResumeRequested: $e');
     }
   }
 
-  /// Finaliza la navegación
   Future<void> _onEndRequested(
     NavigationEndRequested event,
     Emitter<NavigationState> emit,
@@ -187,26 +197,22 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         completed: event.completed,
       );
 
-      final newStatus = event.completed
-          ? NavigationStatus.completed
-          : NavigationStatus.cancelled;
+      final newStatus =
+          event.completed ? NavigationStatus.completed : NavigationStatus.cancelled;
 
-      // Cancelar suscripciones
       await _locationSubscription?.cancel();
       _locationSubscription = null;
       _progressAnnouncementTimer?.cancel();
       _progressAnnouncementTimer = null;
+      _offRouteSince = null;
 
       emit(state.copyWith(status: newStatus));
     } catch (e) {
-      emit(state.copyWith(
-        errorMessage: 'Error al finalizar: ${e.toString()}',
-      ));
+      emit(state.copyWith(errorMessage: 'Error al finalizar: ${e.toString()}'));
       debugPrint('Error en NavigationBloc._onEndRequested: $e');
     }
   }
 
-  /// Recalcula la ruta
   Future<void> _onRecalculateRequested(
     NavigationRecalculateRequested event,
     Emitter<NavigationState> emit,
@@ -214,17 +220,41 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     if (state.currentSession == null) return;
 
     try {
+      _offRouteSince = null;
+      _lastAnnouncedStepIndex = null;
+      _proximity200Fired = false;
+      _proximity50Fired = false;
+
       emit(state.copyWith(isCalculating: true));
 
+      // Pasar la ubicación ya conocida del estado para evitar una segunda
+      // lectura GPS redundante dentro del use case (ahorra 1-3 segundos).
       final updatedSession = await _recalculateRouteUseCase.execute(
         currentSession: state.currentSession!,
+        currentLocation: state.lastKnownLocation,
       );
+
+      // Calcular polyline restante con la nueva ruta
+      final remainingPolyline = state.lastKnownLocation != null
+          ? _calculateRemainingPolyline(
+              state.lastKnownLocation!, updatedSession.completePolyline)
+          : updatedSession.completePolyline;
 
       emit(state.copyWith(
         status: NavigationStatus.navigating,
         currentSession: updatedSession,
         isCalculating: false,
+        remainingPolyline: remainingPolyline,
       ));
+
+      // Anunciar nueva instrucción tras recalcular y marcar como anunciada
+      if (updatedSession.currentStep != null) {
+        _lastAnnouncedStepIndex = updatedSession.currentStepIndex;
+        await _voiceService.announceInstruction(
+          updatedSession.currentStep!.instruction,
+          updatedSession.currentStep!.distanceText,
+        );
+      }
     } catch (e) {
       emit(state.copyWith(
         isCalculating: false,
@@ -234,37 +264,43 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     }
   }
 
-  /// Guarda la ruta completada en Supabase
   Future<void> _onSaveRouteRequested(
     NavigationSaveRouteRequested event,
     Emitter<NavigationState> emit,
   ) async {
     if (state.currentSession == null || !state.isCompleted) {
-      emit(state.copyWith(
-        errorMessage: 'No hay sesión completada para guardar',
-      ));
+      emit(state.copyWith(errorMessage: 'No hay sesión completada para guardar'));
       return;
     }
 
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid == null) {
-      emit(state.copyWith(
-        errorMessage: 'Usuario no autenticado',
-      ));
+      emit(state.copyWith(errorMessage: 'Usuario no autenticado'));
       return;
     }
 
     try {
-      // Convertir polyline a JSON
-      final puntosJson = state.currentSession!.completePolyline
+      // Usar el track GPS real acumulado durante la navegación.
+      // Fallback a completePolyline solo si no se acumularon puntos
+      // (ej: llegó sin moverse, caso extremadamente raro).
+      final rawTrack = state.realizedTrack.isNotEmpty
+          ? state.realizedTrack
+          : state.currentSession!.completePolyline;
+
+      // Simplificar con Douglas-Peucker (epsilon 15m) para reducir
+      // puntos redundantes manteniendo fidelidad del trayecto real.
+      final simplifiedTrack = _trackingService.simplifyTrack(rawTrack, 15.0);
+
+      final puntosJson = simplifiedTrack
           .map((p) => {'lat': p.latitude, 'lng': p.longitude})
           .toList();
 
-      // Calcular métricas reales
-      final distanciaKm = state.currentSession!.totalDistanceMeters / 1000.0;
+      // Usar distancia real acumulada del track GPS, no la planificada de la sesión.
+      // totalDistanceMeters se sobreescribe en cada recálculo con el nuevo tramo;
+      // realizedDistanceMeters es el acumulador que nunca se resetea por desvíos.
+      final distanciaKm = state.realizedDistanceMeters / 1000.0;
       final duracionMinutos = state.currentSession!.elapsedTime.inMinutes;
 
-      // Guardar en Supabase
       await Supabase.instance.client.from('rutas_realizadas').insert({
         'usuario_id': uid,
         'nombre_ruta': event.routeName,
@@ -275,29 +311,20 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         'imagen_url': null,
         'descripcion_ruta':
             event.routeDescription?.isEmpty == true ? null : event.routeDescription,
+        'tipo': 'realizada',
       });
 
       emit(state.copyWith(routeSaved: true));
-
-      debugPrint(
-          'Ruta guardada: ${event.routeName} ($distanciaKm km, $duracionMinutos min)');
     } catch (e) {
-      emit(state.copyWith(
-        errorMessage: 'Error al guardar ruta: ${e.toString()}',
-      ));
+      emit(state.copyWith(errorMessage: 'Error al guardar ruta: ${e.toString()}'));
       debugPrint('Error en NavigationBloc._onSaveRouteRequested: $e');
     }
   }
 
-  /// Limpia el mensaje de error
-  void _onErrorCleared(
-    NavigationErrorCleared event,
-    Emitter<NavigationState> emit,
-  ) {
+  void _onErrorCleared(NavigationErrorCleared event, Emitter<NavigationState> emit) {
     emit(state.copyWith(clearError: true));
   }
 
-  /// Callback cuando cambia la ubicación
   Future<void> _onLocationUpdated(
     _NavigationLocationUpdated event,
     Emitter<NavigationState> emit,
@@ -305,87 +332,189 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     if (state.currentSession == null || !state.isNavigating) return;
 
     try {
-      final currentLocation = LatLng(
-        event.position.latitude,
-        event.position.longitude,
-      );
-      final currentSpeedKmh = event.position.speed * 3.6; // m/s a km/h
+      final rawLocation =
+          LatLng(event.position.latitude, event.position.longitude);
+      final currentSpeedKmh =
+          (event.position.speed < 0 ? 0 : event.position.speed) * 3.6;
+      final currentHeading =
+          event.position.heading < 0 ? 0.0 : event.position.heading;
 
-      // Guardar índice de paso anterior para detectar cambios
-      final previousStepIndex = state.currentSession!.currentStepIndex;
+      // Snap local a la polyline de ruta — sin coste de API.
+      // Solo aplica cuando hay ruta activa con al menos 2 puntos.
+      final polyline = state.currentSession?.completePolyline ?? const [];
+      final LatLng navigationLocation = polyline.length >= 2
+          ? _trackingService.snapToPolyline(rawLocation, polyline)
+          : rawLocation;
 
-      // Actualizar progreso
+      // ── Track GPS real: acumular posición snapped con filtro 15m ──────
+      // Calculamos el segmento ANTES de agregar el punto para acumular la
+      // distancia real. El mismo umbral de 15m que usa _appendToTrack garantiza
+      // coherencia: si el punto no se agrega, tampoco se suma la distancia.
+      double segmentMeters = 0.0;
+      if (state.realizedTrack.isNotEmpty) {
+        final d = Geolocator.distanceBetween(
+          state.realizedTrack.last.latitude,
+          state.realizedTrack.last.longitude,
+          navigationLocation.latitude,
+          navigationLocation.longitude,
+        );
+        if (d >= 15.0) segmentMeters = d;
+      }
+      final updatedTrack = _appendToTrack(state.realizedTrack, navigationLocation);
+      final newRealizedDistance = state.realizedDistanceMeters + segmentMeters;
+
+      // ── PRIMARY BUG FIX: Update progress (Supabase isolated inside use case) ──
       final updatedSession = await _updateProgressUseCase.execute(
         currentSession: state.currentSession!,
-        currentLocation: currentLocation,
+        currentLocation: navigationLocation,
         currentSpeedKmh: currentSpeedKmh,
       );
 
-      emit(state.copyWith(
-        currentSession: updatedSession,
-        lastKnownLocation: currentLocation,
-      ));
+      // ── Phase 1: Remaining polyline ────────────────────────────────────
+      final remainingPolyline = _calculateRemainingPolyline(
+        navigationLocation,
+        updatedSession.completePolyline,
+      );
 
-      // Detectar cambio de paso y anunciar nueva instrucción
-      if (updatedSession.currentStepIndex != previousStepIndex) {
-        if (updatedSession.currentStep != null) {
-          await _voiceService.announceInstruction(
-            updatedSession.currentStep!.instruction,
-            updatedSession.currentStep!.distanceText,
-            stepIndex: updatedSession.currentStepIndex,
-          );
+      // ── BUG FIX: Real distance to next turn ───────────────────────────
+      double? distanceToNext;
+      if (updatedSession.currentStep != null) {
+        distanceToNext = _trackingService.calculateDistanceToStepEnd(
+          currentLocation: navigationLocation,
+          currentStep: updatedSession.currentStep!,
+        );
+      }
+
+      // ── Phase 3: Off-route detection + auto-recalculate ───────────────
+      if (updatedSession.currentStep != null) {
+        final offRoute = _trackingService.isOffRoute(
+          currentLocation: navigationLocation,
+          currentStep: updatedSession.currentStep!,
+        );
+
+        if (offRoute) {
+          _offRouteSince ??= DateTime.now();
+          final offSeconds =
+              DateTime.now().difference(_offRouteSince!).inSeconds;
+          if (offSeconds >= _offRouteTriggerSeconds && !state.isCalculating) {
+            _offRouteSince = null;
+            await _voiceService.announceRecalculating();
+            add(const NavigationRecalculateRequested());
+            return; // _onRecalculateRequested emitirá el nuevo estado
+          }
+        } else {
+          _offRouteSince = null;
         }
       }
 
-      // Alertas de proximidad a giros
-      if (updatedSession.currentStep != null) {
-        final distanceToStep = updatedSession.currentStep!.distanceMeters;
+      // ── Distancia al destino final (solo en último paso) ──────────────
+      // Se calcula ANTES del emit para incluirla en el estado y que el panel
+      // pueda mostrar el botón "Ya llegué" cuando corresponda.
+      double? distToDestination;
+      if (updatedSession.isLastStep) {
+        distToDestination = Geolocator.distanceBetween(
+          navigationLocation.latitude,
+          navigationLocation.longitude,
+          updatedSession.destination.latitude,
+          updatedSession.destination.longitude,
+        );
+      }
 
-        // Alerta a 200m
-        if (distanceToStep <= 200 && distanceToStep > 150) {
+      // ── Emit updated state ─────────────────────────────────────────────
+      emit(state.copyWith(
+        currentSession: updatedSession,
+        lastKnownLocation: navigationLocation,
+        currentHeading: currentHeading,
+        currentSpeedKmh: currentSpeedKmh,
+        remainingPolyline: remainingPolyline,
+        realizedTrack: updatedTrack,
+        realizedDistanceMeters: newRealizedDistance,
+        distanceToNextStepMeters: distanceToNext,
+        distanceToDestinationMeters: distToDestination,
+        clearDistanceToDestination: distToDestination == null,
+      ));
+
+      // ── Voice: smart announcement logic ───────────────────────────────
+      //
+      // Reglas (inspiradas en Google Maps / Waze):
+      //   1. Cambio de paso → anunciar inmediatamente con distancia del API.
+      //      Inicializar los flags de proximidad según dónde estamos ahora,
+      //      para no disparar alertas de 200 m si el paso tiene < 200 m en total.
+      //   2. Sin cambio de paso → evaluar alertas de proximidad con distancia real:
+      //      - 200 m antes del giro (una sola vez por paso)
+      //      - 50 m antes del giro (una sola vez por paso)
+      //   No se usan rangos (ej: 200–150 m): basta con la primera vez que
+      //   la distancia cruza el umbral hacia abajo.
+
+      final newStepIndex = updatedSession.currentStepIndex;
+
+      if (newStepIndex != _lastAnnouncedStepIndex &&
+          updatedSession.currentStep != null) {
+        // Cambio de paso: anunciar y resetear flags de proximidad.
+        _lastAnnouncedStepIndex = newStepIndex;
+        // Si ya estamos a ≤200 m (paso corto), marcar el aviso de 200 m como
+        // consumido para evitar re-anunciar lo que acaba de decirse.
+        _proximity200Fired = distanceToNext == null || distanceToNext <= 200;
+        _proximity50Fired = distanceToNext == null || distanceToNext <= 50;
+
+        await _voiceService.announceInstruction(
+          updatedSession.currentStep!.instruction,
+          updatedSession.currentStep!.distanceText,
+        );
+      } else if (distanceToNext != null && updatedSession.currentStep != null) {
+        // Sin cambio de paso: avisos de proximidad usando distancia real GPS.
+        if (!_proximity200Fired && distanceToNext <= 200) {
+          _proximity200Fired = true;
           await _voiceService.announceProximityAlert(
             updatedSession.currentStep!.instruction,
             200,
           );
-        }
-        // Alerta a 100m
-        else if (distanceToStep <= 100 && distanceToStep > 50) {
+        } else if (!_proximity50Fired && distanceToNext <= 50) {
+          _proximity50Fired = true;
           await _voiceService.announceProximityAlert(
             updatedSession.currentStep!.instruction,
-            100,
+            50,
           );
         }
       }
 
-      // Verificar si llegó al destino
-      if (updatedSession.isLastStep) {
-        final distanceToEnd = Geolocator.distanceBetween(
-          currentLocation.latitude,
-          currentLocation.longitude,
-          updatedSession.destination.latitude,
-          updatedSession.destination.longitude,
-        );
+      // ── Arrival detection (smart) ──────────────────────────────────────
+      //
+      // Tres niveles progresivos — inspirado en Google Maps / Waze:
+      //
+      //   Nivel 1 — Radio estricto (50 m):
+      //     El usuario está a menos de 50 m del destino exacto.
+      //     Cubre destinos al aire libre y GPS preciso.
+      //     Se dispara sin importar la velocidad (el usuario está prácticamente encima).
+      //
+      //   Nivel 2 — Radio ampliado + velocidad baja (80 m, < 20 km/h):
+      //     El usuario está a menos de 80 m Y se mueve despacio (estacionado,
+      //     caminando, buscando entrada). Cubre edificios, centros comerciales,
+      //     conjuntos donde el destino GPS está dentro del polígono pero el
+      //     usuario se detiene en la calle o la entrada exterior.
+      //     Evita falsos positivos: un motociclista en tráfico a 50 km/h que
+      //     pasa cerca no dispara esto.
+      //
+      //   No se evalúa en pasos intermedios: distToDestination solo está
+      //   disponible en el último paso (isLastStep).
+      if (distToDestination != null) {
+        final autoArrived = distToDestination < 50.0 ||
+            (distToDestination < 80.0 && currentSpeedKmh < 20.0);
 
-        // Si está a menos de 30 metros del destino, marcar como completado
-        if (distanceToEnd < 30.0) {
-          // Anunciar llegada
+        if (autoArrived) {
           await _voiceService.announceArrival();
-
-          // Cancelar suscripciones
           await _locationSubscription?.cancel();
           _locationSubscription = null;
           _progressAnnouncementTimer?.cancel();
           _progressAnnouncementTimer = null;
-
           emit(state.copyWith(status: NavigationStatus.completed));
         }
       }
     } catch (e) {
-      debugPrint('Error actualizando progreso: $e');
+      debugPrint('Error actualizando progreso de navegación: $e');
     }
   }
 
-  /// Anuncio periódico de progreso
   Future<void> _onProgressAnnouncement(
     _NavigationProgressAnnouncement event,
     Emitter<NavigationState> emit,
@@ -402,22 +531,96 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   // MÉTODOS PRIVADOS
   // ========================================
 
-  /// Inicia el tracking de ubicación
   Future<void> _startLocationTracking() async {
-    // Cancelar suscripción previa si existe
     await _locationSubscription?.cancel();
 
-    // Suscribirse al stream de ubicación
-    _locationSubscription = _locationService.ubicacionStream.listen(
-      (position) {
-        add(_NavigationLocationUpdated(position));
-      },
+    // Iniciar GPS directo — NO depende de LocationTrackingService.iniciarTracking()
+    // que requiere una sesionId y está pensado para sesiones grupales.
+    late final LocationSettings locationSettings;
+
+    if (Platform.isAndroid) {
+      locationSettings = AndroidSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 5,
+        intervalDuration: const Duration(seconds: 1),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'MotoConnect - Navegación activa',
+          notificationText: 'Navegación turn-by-turn en curso',
+          notificationIcon: AndroidResource(
+            name: 'ic_launcher',
+            defType: 'mipmap',
+          ),
+          enableWakeLock: true,
+          setOngoing: true,
+          color: Colors.teal,
+        ),
+      );
+    } else {
+      locationSettings = const LocationSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 5,
+      );
+    }
+
+    _locationSubscription = Geolocator.getPositionStream(
+      locationSettings: locationSettings,
+    ).listen(
+      (position) => add(_NavigationLocationUpdated(position)),
       onError: (error) {
-        debugPrint('Error en ubicación: $error');
-        add(NavigationErrorCleared()); // Limpiar para emitir nuevo error
-        // El error se manejará en el siguiente evento
+        debugPrint('Error en stream de ubicación de navegación: $error');
       },
     );
+  }
+
+  /// Agrega [newPoint] al [track] GPS real si supera el umbral de distancia mínima.
+  ///
+  /// El filtro de 15m elimina ruido GPS en paradas (semáforos, atascos) y
+  /// puntos redundantes en líneas rectas, sin perder detalle en curvas.
+  ///
+  /// Retorna una nueva lista (no muta el estado existente).
+  List<LatLng> _appendToTrack(List<LatLng> track, LatLng newPoint) {
+    if (track.isEmpty) return [newPoint];
+
+    final distance = Geolocator.distanceBetween(
+      track.last.latitude,
+      track.last.longitude,
+      newPoint.latitude,
+      newPoint.longitude,
+    );
+
+    if (distance < 15.0) return track; // Descartar: ruido o pausa
+
+    return [...track, newPoint];
+  }
+
+  /// Calcula la polyline restante desde la posición actual hasta el destino.
+  ///
+  /// Encuentra el punto de la polyline más cercano a [currentLocation]
+  /// y retorna todos los puntos desde ahí hasta el final.
+  List<LatLng> _calculateRemainingPolyline(
+    LatLng currentLocation,
+    List<LatLng> completePolyline,
+  ) {
+    if (completePolyline.length < 2) return completePolyline;
+
+    double minDist = double.maxFinite;
+    int closestIdx = 0;
+
+    for (int i = 0; i < completePolyline.length; i++) {
+      final d = Geolocator.distanceBetween(
+        currentLocation.latitude,
+        currentLocation.longitude,
+        completePolyline[i].latitude,
+        completePolyline[i].longitude,
+      );
+      if (d < minDist) {
+        minDist = d;
+        closestIdx = i;
+      }
+    }
+
+    // Incluir posición actual como primer punto para continuidad visual
+    return [currentLocation, ...completePolyline.sublist(closestIdx)];
   }
 
   // ========================================

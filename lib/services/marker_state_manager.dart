@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
-import '../utils/map_colors.dart';
 
 /// Estados posibles de un marcador
 enum MarkerState {
@@ -72,7 +71,6 @@ class MarkerRetryTask implements Comparable<MarkerRetryTask> {
   final String userId;
   final String? photoUrl;
   final String displayName;
-  final int colorMap;
   final bool isPaused;
   final int priority;
   final DateTime scheduledFor;
@@ -82,7 +80,6 @@ class MarkerRetryTask implements Comparable<MarkerRetryTask> {
     required this.userId,
     required this.photoUrl,
     required this.displayName,
-    required this.colorMap,
     required this.isPaused,
     required this.priority,
     required this.scheduledFor,
@@ -134,7 +131,6 @@ class MarkerStateManager {
     required String userId,
     required String? photoUrl,
     required String displayName,
-    required int colorMap,
     required bool isPaused,
   }) async {
     final cacheKey = '${userId}_${isPaused ? 'paused' : 'active'}';
@@ -163,7 +159,6 @@ class MarkerStateManager {
       userId: userId,
       photoUrl: photoUrl,
       displayName: displayName,
-      colorMap: colorMap,
       isPaused: isPaused,
       cacheKey: cacheKey,
     );
@@ -174,7 +169,6 @@ class MarkerStateManager {
     required String userId,
     required String? photoUrl,
     required String displayName,
-    required int colorMap,
     required bool isPaused,
     required String cacheKey,
   }) async {
@@ -191,7 +185,6 @@ class MarkerStateManager {
       final icon = await _buildMarkerIcon(
         photoUrl: photoUrl,
         displayName: displayName,
-        colorMap: colorMap,
         isPaused: isPaused,
       );
 
@@ -212,10 +205,10 @@ class MarkerStateManager {
       debugPrint('❌ Error creando marcador: $displayName - $e');
 
       // Encolar retry con exponential backoff
-      _enqueueRetry(cacheKey, userId, photoUrl, displayName, colorMap, isPaused);
+      _enqueueRetry(cacheKey, userId, photoUrl, displayName, isPaused);
 
-      // Retornar fallback inmediatamente (color)
-      return _createFallbackMarker(colorMap);
+      // Retornar fallback inmediatamente
+      return _createFallbackMarker();
     }
   }
 
@@ -225,7 +218,6 @@ class MarkerStateManager {
     String userId,
     String? photoUrl,
     String displayName,
-    int colorMap,
     bool isPaused,
   ) {
     final metadata = _markerMetadata[cacheKey];
@@ -245,7 +237,6 @@ class MarkerStateManager {
       userId: userId,
       photoUrl: photoUrl,
       displayName: displayName,
-      colorMap: colorMap,
       isPaused: isPaused,
       priority: maxRetries - retryCount, // Menos intentos = mayor prioridad
       scheduledFor: DateTime.now().add(delay),
@@ -289,7 +280,6 @@ class MarkerStateManager {
         userId: task.userId,
         photoUrl: task.photoUrl,
         displayName: task.displayName,
-        colorMap: task.colorMap,
         isPaused: task.isPaused,
         cacheKey: task.cacheKey,
       );
@@ -300,7 +290,6 @@ class MarkerStateManager {
   Future<BitmapDescriptor> _buildMarkerIcon({
     required String? photoUrl,
     required String displayName,
-    required int colorMap,
     required bool isPaused,
   }) async {
     try {
@@ -309,11 +298,11 @@ class MarkerStateManager {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
 
-      // Fondo circular con color del usuario (o gris si está pausado)
+      // Fondo circular teal (o gris si está pausado)
       final paint = Paint()
         ..color = isPaused
             ? Colors.grey.withValues(alpha: 0.5)
-            : MapColors.getColorUI(colorMap);
+            : Colors.teal;
 
       canvas.drawCircle(
         const Offset(size / 2, size / 2),
@@ -478,11 +467,9 @@ class MarkerStateManager {
     );
   }
 
-  /// Crea marcador fallback (color sólido) cuando falla carga de foto
-  BitmapDescriptor _createFallbackMarker(int colorMap) {
-    return BitmapDescriptor.defaultMarkerWithHue(
-      MapColors.hues[colorMap % MapColors.hues.length],
-    );
+  /// Crea marcador fallback (teal) cuando falla carga de foto
+  BitmapDescriptor _createFallbackMarker() {
+    return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan);
   }
 
   /// Invalida cache de usuario (cuando cambia foto)

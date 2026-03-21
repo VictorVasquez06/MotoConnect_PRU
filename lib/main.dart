@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:app_links/app_links.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -26,10 +27,15 @@ import 'presentation/views/talleres/talleres_screen.dart';
 import 'presentation/views/community/community_screen.dart';
 import 'presentation/views/routes/map_picker_screen.dart';
 import 'presentation/views/grupos/grupos_screen.dart';
+import 'presentation/views/grupos/detalle_grupo_screen.dart';
 import 'presentation/views/events/event_detail_screen.dart';
+import 'data/repositories/grupo_repository.dart';
+import 'data/models/grupo_ruta_model.dart';
 
 // BLOCS - Arquitectura BLoC + MVVM
 import 'presentation/blocs/auth/auth/auth_bloc.dart';
+import 'presentation/blocs/theme/theme_cubit.dart';
+import 'core/theme/app_theme.dart';
 
 /// Handler de mensajes FCM en background/terminated — debe ser top-level.
 /// Para mensajes con payload 'notification', FCM muestra la notificación
@@ -57,23 +63,35 @@ Future<void> _firebaseBackgroundMessageHandler(RemoteMessage message) async {
     ),
   );
 
-  final eventId = message.data['event_id'] ?? '';
-  final notifId = eventId.isNotEmpty
-      ? eventId.hashCode.abs()
+  final type = message.data['type'] as String? ?? '';
+  final refId = message.data['id'] ??
+      message.data['event_id'] ??
+      message.data['sesion_id'] ??
+      '';
+  final notifId = (refId as String).isNotEmpty
+      ? (type + refId).hashCode.abs()
       : DateTime.now().millisecondsSinceEpoch.remainder(100000);
+
+  final isSession = type == 'session' ||
+      type == 'session_started' ||
+      type == 'member_joined' ||
+      type == 'session_ended' ||
+      type == 'member_left';
 
   await plugin.show(
     notifId,
-    message.data['title'] ?? 'Nuevo Evento',
+    message.data['title'] ?? (isSession ? 'Sesión grupal' : 'Nuevo Evento'),
     message.data['body'] ?? '',
-    const NotificationDetails(
+    NotificationDetails(
       android: AndroidNotificationDetails(
-        'eventos_channel',
-        'Eventos MotoConnect',
+        isSession ? 'sesiones_channel' : 'eventos_channel',
+        isSession ? 'Sesiones Grupales' : 'Eventos MotoConnect',
         importance: Importance.high,
         priority: Priority.high,
       ),
     ),
+    // Payload necesario para que _onNotificationTap pueda navegar al tocar
+    payload: jsonEncode(message.data),
   );
 }
 
@@ -96,12 +114,17 @@ Future<void> main() async {
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im90eHp3dXR1ZHNydWlsZHJ0dXp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI4NDk2OTIsImV4cCI6MjA3ODQyNTY5Mn0.cAfcpSPDGdfDDNbk6bq6KiGdzuQhsOLUAcGz7dNwE5w',
   );
 
+  // Cargar preferencia de tema ANTES de runApp para evitar flash de tema incorrecto
+  final savedThemeMode = await ThemeCubit.loadSavedTheme();
+
   // MultiBlocProvider para gestión de estado con BLoC
   runApp(
     MultiBlocProvider(
       providers: [
         BlocProvider<AuthBloc>(create: (_) => AuthBloc()),
-        // Agregar más BLoCs globales aquí conforme se migren
+        BlocProvider<ThemeCubit>(
+          create: (_) => ThemeCubit(initialMode: savedThemeMode),
+        ),
       ],
       child: const MotoConnectApp(),
     ),
@@ -179,132 +202,91 @@ class _MotoConnectAppState extends State<MotoConnectApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      debugShowCheckedModeBanner: false,
-      title: 'MotoConnect',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        primaryColor: Colors.orangeAccent,
-        colorScheme: const ColorScheme.dark(
-          primary: Colors.orangeAccent,
-          secondary: Colors.amberAccent,
-          surface: Color(0xFF1E1E1E),
-          error: Colors.redAccent,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF121212),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1F1F1F),
-          elevation: 0,
-          titleTextStyle: TextStyle(
-            color: Colors.orangeAccent,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-          iconTheme: IconThemeData(color: Colors.orangeAccent),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orangeAccent,
-            foregroundColor: Colors.black,
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-        ),
-        textButtonTheme: TextButtonThemeData(
-          style: TextButton.styleFrom(foregroundColor: Colors.orangeAccent),
-        ),
-        floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: Colors.orangeAccent,
-          foregroundColor: Colors.black,
-        ),
-        cardTheme: CardThemeData(
-          color: const Color(0xFF222222),
-          elevation: 3,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.black.withValues(alpha: 0.4),
-          hintStyle: const TextStyle(color: Colors.grey),
-          labelStyle: const TextStyle(color: Colors.orangeAccent),
-          prefixIconColor: Colors.orangeAccent,
-          suffixIconColor: Colors.orangeAccent,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8.0),
-            borderSide: const BorderSide(color: Colors.grey, width: 1.0),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8.0),
-            borderSide: const BorderSide(
-              color: Colors.orangeAccent,
-              width: 2.0,
-            ),
-          ),
-          errorStyle: const TextStyle(color: Colors.redAccent),
-        ),
-        dialogTheme: DialogThemeData(
-          backgroundColor: const Color(0xFF1E1E1E),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        progressIndicatorTheme: const ProgressIndicatorThemeData(
-          color: Colors.orangeAccent,
-        ),
-      ),
+    return BlocBuilder<ThemeCubit, ThemeMode>(
+      builder: (context, themeMode) {
+        return MaterialApp(
+          navigatorKey: navigatorKey,
+          debugShowCheckedModeBanner: false,
+          title: 'MotoConnect',
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: themeMode,
 
-      // Ruta inicial
-      initialRoute: '/splash',
-
-      // Definición de rutas
-      routes: {
-        '/splash': (context) => const SplashScreen(),
-        '/login': (context) => const LoginScreen(),
-        '/registro': (context) => const RegistroScreen(),
-        '/home': (context) => const HomeScreen(),
-        '/perfil': (context) => const PerfilScreen(),
-        '/eventos': (context) => const EventosScreen(),
-        '/rutas': (context) {
-          final arguments = ModalRoute.of(context)?.settings.arguments;
-          Map<String, dynamic>? rutaInicialArgs;
-          if (arguments != null && arguments is Map<String, dynamic>) {
-            rutaInicialArgs = arguments;
-          }
-          return RutasScreen(rutaInicial: rutaInicialArgs);
-        },
-        '/rutas-recomendadas': (context) => const RutasRecomendadasScreen(),
-        '/talleres': (context) => const TalleresScreen(),
-        '/comunidad': (context) => const ComunidadScreen(),
-        '/grupos': (context) => const GruposScreen(),
-        '/reset-password': (context) => const ResetPasswordScreen(),
-        '/evento-detalle': (context) {
-          final eventId =
-              ModalRoute.of(context)!.settings.arguments as String;
-          return EventDetailScreen(eventId: eventId);
-        },
-        '/map-picker': (context) {
-          final args =
-              ModalRoute.of(context)?.settings.arguments
+          initialRoute: '/splash',
+          routes: {
+            '/splash': (context) => const SplashScreen(),
+            '/login': (context) => const LoginScreen(),
+            '/registro': (context) => const RegistroScreen(),
+            '/home': (context) => const HomeScreen(),
+            '/perfil': (context) => const PerfilScreen(),
+            '/eventos': (context) => const EventosScreen(),
+            '/rutas': (context) {
+              final arguments = ModalRoute.of(context)?.settings.arguments;
+              Map<String, dynamic>? rutaInicialArgs;
+              if (arguments != null && arguments is Map<String, dynamic>) {
+                rutaInicialArgs = arguments;
+              }
+              return RutasScreen(rutaInicial: rutaInicialArgs);
+            },
+            '/rutas-recomendadas': (context) => const RutasRecomendadasScreen(),
+            '/talleres': (context) => const TalleresScreen(),
+            '/comunidad': (context) => const ComunidadScreen(),
+            '/grupos': (context) => const GruposScreen(),
+            '/grupo-detalle': (context) {
+              final grupoId =
+                  ModalRoute.of(context)!.settings.arguments as String;
+              return _GrupoDetalleLoader(grupoId: grupoId);
+            },
+            '/reset-password': (context) => const ResetPasswordScreen(),
+            '/evento-detalle': (context) {
+              final eventId =
+                  ModalRoute.of(context)!.settings.arguments as String;
+              return EventDetailScreen(eventId: eventId);
+            },
+            '/map-picker': (context) {
+              final args = ModalRoute.of(context)?.settings.arguments
                   as Map<String, dynamic>?;
-          return MapPickerScreen(
-            initialPosition: args?['initialPosition'] as LatLng?,
-            initialSearchQuery: args?['initialSearchQuery'] as String?,
+              return MapPickerScreen(
+                initialPosition: args?['initialPosition'] as LatLng?,
+                initialSearchQuery: args?['initialSearchQuery'] as String?,
+              );
+            },
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Widget puente para navegación por notificación hacia un grupo específico.
+///
+/// Carga el [GrupoRutaModel] por ID y muestra [DetalleGrupoScreen].
+/// Si el grupo no existe, redirige a la lista de grupos.
+class _GrupoDetalleLoader extends StatelessWidget {
+  final String grupoId;
+
+  const _GrupoDetalleLoader({required this.grupoId});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<GrupoRutaModel?>(
+      future: GrupoRepository().obtenerGrupo(grupoId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
           );
-        },
+        }
+        final grupo = snapshot.data;
+        if (grupo == null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            Navigator.of(context).pushReplacementNamed('/grupos');
+          });
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return DetalleGrupoScreen(grupo: grupo);
       },
     );
   }

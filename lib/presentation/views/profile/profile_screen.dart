@@ -13,12 +13,14 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../../../services/storage_service.dart';
 import '../../blocs/profile/profile_bloc.dart';
 import '../../blocs/auth/auth/auth_bloc.dart';
+import '../../blocs/theme/theme_cubit.dart';
 
 class PerfilScreen extends StatelessWidget {
   const PerfilScreen({super.key});
@@ -48,8 +50,21 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
 
   bool _subiendoImagen = false;
   String? _avatarUrl;
+  String? _appVersion;
   final StorageService _storageService = StorageService();
   final ImagePicker _imagePicker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) {
+        setState(() {
+          _appVersion = '${info.version} (Build ${info.buildNumber})';
+        });
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -143,6 +158,21 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
                         const SizedBox(height: 32),
                         const Divider(),
                         const SizedBox(height: 16),
+                        _buildAparienciaSection(context),
+                        const SizedBox(height: 32),
+                        const Divider(),
+                        const SizedBox(height: 16),
+                        if (_appVersion != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Versión $_appVersion',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         _buildCerrarSesionButton(context, state),
                         const SizedBox(height: 24),
                       ],
@@ -159,19 +189,19 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
         children: [
           CircleAvatar(
             radius: 60,
-            backgroundColor: Colors.grey[300],
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             backgroundImage:
                 _avatarUrl != null ? NetworkImage(_avatarUrl!) : null,
             child: _avatarUrl == null
-                ? Icon(Icons.person, size: 60, color: Colors.grey[600])
+                ? Icon(Icons.person, size: 60, color: Theme.of(context).colorScheme.onSurfaceVariant)
                 : null,
           ),
           if (_subiendoImagen)
-            const Positioned.fill(
+            Positioned.fill(
               child: CircleAvatar(
                 radius: 60,
                 backgroundColor: Colors.black54,
-                child: CircularProgressIndicator(color: Colors.white),
+                child: CircularProgressIndicator(color: Theme.of(context).colorScheme.onInverseSurface),
               ),
             ),
           Positioned(
@@ -309,6 +339,46 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildAparienciaSection(BuildContext context) {
+    return BlocBuilder<ThemeCubit, ThemeMode>(
+      builder: (context, themeMode) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Apariencia',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: Icon(Icons.light_mode_outlined),
+                  label: Text('Claro'),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: Icon(Icons.brightness_auto_outlined),
+                  label: Text('Sistema'),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.dark,
+                  icon: Icon(Icons.dark_mode_outlined),
+                  label: Text('Oscuro'),
+                ),
+              ],
+              selected: {themeMode},
+              onSelectionChanged: (Set<ThemeMode> selection) {
+                context.read<ThemeCubit>().setThemeMode(selection.first);
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 

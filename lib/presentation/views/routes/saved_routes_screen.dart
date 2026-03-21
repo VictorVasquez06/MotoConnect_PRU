@@ -104,15 +104,15 @@ class _RutasRecomendadasScreenBody extends StatelessWidget {
     }
 
     if (state.displayRoutes.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.route, size: 64, color: Colors.grey),
-            SizedBox(height: 16),
+            Icon(Icons.route, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            const SizedBox(height: 16),
             Text(
               'No hay rutas guardadas.',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
+              style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -242,15 +242,51 @@ class _RutaCard extends StatelessWidget {
     final nombreRuta = ruta['nombre_ruta'] ?? 'Ruta';
     final fecha = ruta['fecha']?.toString().split('T').first ?? 'Sin fecha';
     final descripcion = ruta['descripcion_ruta'] ?? '';
+    final tipo = ruta['tipo'] as String? ?? 'planificada';
+    final esRealizada = tipo == 'realizada';
+
+    final distanciaKm = ruta['distancia_km'] as num?;
+    final duracionMin = ruta['duracion_minutos'] as num?;
+
+    String subtitulo = 'Fecha: $fecha';
+    if (esRealizada && distanciaKm != null && distanciaKm > 0) {
+      subtitulo += ' · ${distanciaKm.toStringAsFixed(1)} km';
+      if (duracionMin != null && duracionMin > 0) {
+        subtitulo += ' · ${duracionMin.toInt()} min';
+      }
+    }
+    if (descripcion.isNotEmpty) subtitulo += '\n$descripcion';
 
     return Card(
       margin: const EdgeInsets.all(10),
       child: ListTile(
-        leading: const Icon(Icons.route),
-        title: Text(nombreRuta),
-        subtitle: Text(
-          'Fecha: $fecha${descripcion.isNotEmpty ? '\n$descripcion' : ''}',
+        leading: Icon(
+          esRealizada ? Icons.directions_bike : Icons.bookmark_outline,
+          color: esRealizada ? Colors.teal : Colors.blueGrey,
         ),
+        title: Row(
+          children: [
+            Expanded(child: Text(nombreRuta)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: esRealizada
+                    ? Colors.teal.withOpacity(0.15)
+                    : Colors.blueGrey.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                esRealizada ? 'Recorrida' : 'Guardada',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: esRealizada ? Colors.teal[700] : Colors.blueGrey[600],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        subtitle: Text(subtitulo),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

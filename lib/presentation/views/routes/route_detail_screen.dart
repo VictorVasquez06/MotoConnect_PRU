@@ -149,7 +149,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+        Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],
     );
   }
@@ -231,7 +231,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
             children: [
               Text(
                 label,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 4),
               Text(
@@ -274,18 +274,18 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
         Container(
           height: 200,
           decoration: BoxDecoration(
-            color: Colors.grey[300],
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.map, size: 48, color: Colors.grey[600]),
+                Icon(Icons.map, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const SizedBox(height: 8),
                 Text(
                   'Mapa interactivo',
-                  style: TextStyle(color: Colors.grey[600]),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -391,7 +391,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
         return Container(
           padding: const EdgeInsets.all(16.0),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.1),
@@ -414,7 +414,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                   },
                   icon: Icon(isSaved ? Icons.bookmark : Icons.bookmark_border),
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.grey[200],
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     padding: const EdgeInsets.all(16),
                   ),
                 ),
@@ -447,7 +447,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                   },
                   icon: const Icon(Icons.share),
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.grey[200],
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     padding: const EdgeInsets.all(16),
                   ),
                 ),

@@ -218,9 +218,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     final result = await googlePlace!.autocomplete.get(
       query,
       region: "co", // Filtrar por Colombia
-      // language: "es", // Para que las predicciones vengan en español
-      // location: biasLocation != null ? LatLon(biasLocation.latitude, biasLocation.longitude) : null,
-      // radius: biasLocation != null ? 50000 : null, // Radio en metros (ej. 50km) si se usa location
+      language: "es",
     );
 
     if (result != null && result.predictions != null && mounted) {
@@ -386,8 +384,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 FloatingActionButton(
                   heroTag: "zoom_in",
                   mini: true,
-                  backgroundColor: Colors.white,
-                  child: const Icon(Icons.add, color: Colors.black),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  child: Icon(Icons.add, color: Theme.of(context).colorScheme.onSurface),
                   onPressed: () {
                     _mapController?.animateCamera(CameraUpdate.zoomIn());
                   },
@@ -396,8 +394,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 FloatingActionButton(
                   heroTag: "zoom_out",
                   mini: true,
-                  backgroundColor: Colors.white,
-                  child: const Icon(Icons.remove, color: Colors.black),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  child: Icon(Icons.remove, color: Theme.of(context).colorScheme.onSurface),
                   onPressed: () {
                     _mapController?.animateCamera(CameraUpdate.zoomOut());
                   },

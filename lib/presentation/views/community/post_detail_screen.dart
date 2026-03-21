@@ -164,7 +164,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 ),
                 Text(
                   _formatDate(post.fecha),
-                  style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                 ),
               ],
             ),
@@ -219,7 +219,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         children: [
           _buildStatButton(
             icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
-            iconColor: post.isLiked ? Colors.red : Colors.grey[700]!,
+            iconColor: post.isLiked ? Colors.red : Theme.of(context).colorScheme.onSurfaceVariant,
             label: '${post.likesCount}',
             onTap: () {
               context.read<CommunityBloc>().add(CommunityPostLikeToggled(post.id));
@@ -228,7 +228,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           const SizedBox(width: 24),
           _buildStatButton(
             icon: Icons.comment_outlined,
-            iconColor: Colors.grey[700]!,
+            iconColor: Theme.of(context).colorScheme.onSurfaceVariant,
             label: '${post.commentsCount}',
             onTap: () {
               // Scroll to comments
@@ -246,7 +246,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               color:
                   post.isSaved
                       ? Theme.of(context).primaryColor
-                      : Colors.grey,
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             onPressed: () {
               context.read<CommunityBloc>().add(CommunityPostSaveToggled(post.id));
@@ -272,7 +272,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           Text(
             label,
             style: TextStyle(
-              color: Colors.grey[700],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -293,21 +293,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
         ),
         if (post.comments == null || post.comments!.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(32.0),
+          Padding(
+            padding: const EdgeInsets.all(32.0),
             child: Center(
               child: Column(
                 children: [
-                  Icon(Icons.comment_outlined, size: 64, color: Colors.grey),
-                  SizedBox(height: 16),
+                  Icon(Icons.comment_outlined, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  const SizedBox(height: 16),
                   Text(
                     'No hay comentarios aún',
-                    style: TextStyle(color: Colors.grey),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
                     'Sé el primero en comentar',
-                    style: TextStyle(color: Colors.grey, fontSize: 12),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                   ),
                 ],
               ),
@@ -342,7 +342,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.grey[100],
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -360,7 +360,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   const SizedBox(height: 6),
                   Text(
                     _formatDate(comment.fecha),
-                    style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -375,7 +375,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(12.0),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.1),

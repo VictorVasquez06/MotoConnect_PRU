@@ -7,6 +7,7 @@
 /// - Retornar sesión actualizada
 library;
 
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../data/models/navigation_session.dart';
 import '../../../data/services/navigation/google_directions_service.dart';
 import '../../../services/location_tracking_service.dart';
@@ -24,15 +25,18 @@ class RecalculateRouteUseCase {
   /// Ejecuta la recalculación de ruta
   ///
   /// [currentSession] - Sesión actual
+  /// [currentLocation] - Posición actual ya conocida. Si se provee, se omite
+  ///   la lectura GPS redundante (ahorra 1-3s). Si es null, se obtiene del sistema.
   ///
   /// Retorna:
   /// - NavigationSession con ruta recalculada
   Future<NavigationSession> execute({
     required NavigationSession currentSession,
+    LatLng? currentLocation,
   }) async {
     try {
-      // 1. Obtener ubicación actual
-      final currentLocation =
+      // 1. Usar ubicación provista o, como fallback, obtener una nueva lectura GPS
+      currentLocation ??=
           await _locationService.obtenerUbicacionActualLatLng();
 
       // 2. Llamar a Google Directions API con nueva ruta

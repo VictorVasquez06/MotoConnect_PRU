@@ -42,6 +42,7 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
     on<RoutesErrorCleared>(_onErrorCleared);
     on<_RoutesLocationUpdated>(_onLocationUpdated);
     on<RoutesDestinationSet>(_onDestinationSet);
+    on<RoutesMarkerDragged>(_onMarkerDragged);
   }
 
   /// API Key de Google Maps
@@ -200,6 +201,8 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
         final searchedMarker = Marker(
           markerId: MarkerId(event.prediction.placeId!),
           position: latLng,
+          draggable: true,
+          onDragEnd: (newPosition) => add(RoutesMarkerDragged(newPosition)),
           infoWindow: InfoWindow(title: detail.result!.name),
         );
 
@@ -234,6 +237,8 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
     final searchedMarker = Marker(
       markerId: MarkerId("destino_${DateTime.now().millisecondsSinceEpoch}"),
       position: event.destination,
+      draggable: true,
+      onDragEnd: (newPosition) => add(RoutesMarkerDragged(newPosition)),
       infoWindow: InfoWindow(title: event.destinationName ?? 'Destino'),
     );
 
@@ -504,13 +509,26 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
 
       final nombreRuta = event.routeData['nombre_ruta'] as String?;
 
+      // Usar el último punto de la ruta como marcador de destino.
+      // Esto es lo que _iniciarNavegacion() necesita para saber hacia dónde navegar,
+      // y lo que hace que el botón "Iniciar navegación" sea visible en la UI.
+      final destinationPoint = polylineCoordinates.last;
+      final destinationMarker = Marker(
+        markerId: const MarkerId('saved_route_destination'),
+        position: destinationPoint,
+        draggable: true,
+        onDragEnd: (newPosition) => add(RoutesMarkerDragged(newPosition)),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet),
+        infoWindow: InfoWindow(title: nombreRuta ?? 'Destino'),
+      );
+
       emit(state.copyWith(
         status: RoutesStatus.routeLoaded,
         polylineCoordinates: polylineCoordinates,
         polylines: polylines,
         selectedPlaceName: nombreRuta,
+        searchedMarker: destinationMarker,
         clearPredictions: true,
-        clearSearchedMarker: true,
         clearError: true,
       ));
 
@@ -588,13 +606,26 @@ class RoutesBloc extends Bloc<RoutesEvent, RoutesState> {
     );
   }
 
-  /// Verifica si hay una ruta activa
-  bool tieneRutaActiva() {
-    return state.polylines.isNotEmpty && state.polylineCoordinates.isNotEmpty;
-  }
+  /// Marcador de destino arrastrado — actualiza posición y recalcula ruta
+  void _onMarkerDragged(
+    RoutesMarkerDragged event,
+    Emitter<RoutesState> emit,
+  ) {
+    if (state.searchedMarker == null) return;
 
-  /// Obtiene el ID del usuario actual
-  String? get currentUserId => _supabase.auth.currentUser?.id;
+    final current = state.searchedMarker!;
+    final updatedMarker = Marker(
+      markerId: current.markerId,
+      position: event.newPosition,
+      draggable: true,
+      onDragEnd: (newPosition) => add(RoutesMarkerDragged(newPosition)),
+      infoWindow: current.infoWindow,
+      icon: current.icon,
+    );
+
+    emit(state.copyWith(searchedMarker: updatedMarker));
+    add(RoutesCalculateRequested(event.newPosition));
+  }
 
   @override
   Future<void> close() {

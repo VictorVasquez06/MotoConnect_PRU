@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_place/google_place.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../core/constants/api_constants.dart';
+
+/// Coordenadas de Bucaramanga como fallback cuando no hay GPS disponible
+const _kBucaramangaLat = 7.1194;
+const _kBucaramangaLng = -73.1227;
 
 /// Widget reutilizable para búsqueda de ubicaciones usando Google Places
 class LocationSearchField extends StatefulWidget {
@@ -35,12 +40,30 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
   final LayerLink _layerLink = LayerLink();
   OverlayEntry? _overlayEntry;
 
+  /// Ubicación del usuario para sesgar resultados hacia su área.
+  /// Inicia con Bucaramanga; se actualiza con GPS si está disponible.
+  LatLon _searchBias = const LatLon(_kBucaramangaLat, _kBucaramangaLng);
+
   @override
   void initState() {
     super.initState();
     _googlePlace = GooglePlace(ApiConstants.googleMapsApiKey);
     if (widget.initialValue != null) {
       widget.controller.text = widget.initialValue!;
+    }
+    _loadUserLocation();
+  }
+
+  /// Intenta obtener la última posición conocida del dispositivo (rápido, sin
+  /// esperar fix GPS) y actualiza el bias de búsqueda.
+  Future<void> _loadUserLocation() async {
+    try {
+      final position = await Geolocator.getLastKnownPosition();
+      if (position != null && mounted) {
+        _searchBias = LatLon(position.latitude, position.longitude);
+      }
+    } catch (_) {
+      // Fallback ya establecido en _searchBias (Bucaramanga)
     }
   }
 
@@ -73,7 +96,9 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
       final result = await _googlePlace?.autocomplete.get(
         query,
         language: 'es',
-        components: [Component('country', 'co')], // Filtrar por Colombia
+        location: _searchBias,
+        radius: 20000, // 20 km — sesga resultados hacia la ubicación actual
+        components: [Component('country', 'co')],
       );
 
       if (result != null && result.predictions != null && mounted) {
@@ -157,7 +182,10 @@ class _LocationSearchFieldState extends State<LocationSearchField> {
     _removeOverlay();
 
     try {
-      final details = await _googlePlace?.details.get(prediction.placeId ?? '');
+      final details = await _googlePlace?.details.get(
+        prediction.placeId ?? '',
+        language: 'es',
+      );
 
       if (details != null &&
           details.result != null &&

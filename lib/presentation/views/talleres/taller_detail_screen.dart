@@ -102,14 +102,14 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
                         Icon(
                           Icons.location_on_outlined,
                           size: 16,
-                          color: Colors.grey[600],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             taller.address!,
                             style: TextStyle(
-                              color: Colors.grey[600],
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                               fontSize: 13,
                             ),
                             maxLines: 2,
@@ -153,7 +153,7 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
             else
               Text(
                 'Sin teléfono registrado',
-                style: TextStyle(color: Colors.grey[600]),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
           ],
         ),
@@ -274,7 +274,7 @@ class _TallerDetailScreenState extends State<TallerDetailScreen> {
         return Container(
           padding: const EdgeInsets.all(16.0),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.1),

@@ -327,20 +327,20 @@ class _ComunidadViewState extends State<_ComunidadView> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.forum_outlined,
               size: 60,
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               "Aún no hay publicaciones.",
-              style: TextStyle(fontSize: 16, color: Colors.grey),
+              style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
             Text(
               "¡Sé el primero en compartir algo!",
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -371,7 +371,7 @@ class _ComunidadViewState extends State<_ComunidadView> {
 
     return Container(
       padding: const EdgeInsets.all(8.0),
-      color: Colors.grey[200],
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Row(
         children: [
           Expanded(
@@ -379,16 +379,16 @@ class _ComunidadViewState extends State<_ComunidadView> {
               height: 80,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
-                color: Colors.grey[300],
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: _isVideo
-                    ? const Center(
+                    ? Center(
                         child: Icon(
                           Icons.video_library,
                           size: 40,
-                          color: Colors.black54,
+                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
                         ),
                       )
                     : Image.file(
@@ -541,7 +541,7 @@ class _PublicacionCard extends StatelessWidget {
                       Text(
                         fechaFormateadaPublicacion,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.grey[600],
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                       ),
                     ],
@@ -551,7 +551,7 @@ class _PublicacionCard extends StatelessWidget {
                 if (publicacion['usuario_id'] ==
                     Supabase.instance.client.auth.currentUser?.id)
                   PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert, color: Colors.grey),
+                    icon: Icon(Icons.more_vert, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     onSelected: (value) {
                       if (value == 'editar') {
                         onEdit(
@@ -614,16 +614,16 @@ class _PublicacionCard extends StatelessWidget {
                       if (loadingProgress == null) return child;
                       return Container(
                         height: 200,
-                        color: Colors.grey[300],
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         child: const Center(child: CircularProgressIndicator()),
                       );
                     },
                     errorBuilder: (context, error, stackTrace) {
                       return Container(
                         height: 200,
-                        color: Colors.grey[300],
-                        child: const Center(
-                          child: Icon(Icons.broken_image, size: 50, color: Colors.grey),
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        child: Center(
+                          child: Icon(Icons.broken_image, size: 50, color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       );
                     },
@@ -647,7 +647,7 @@ class _PublicacionCard extends StatelessWidget {
                     "Ha compartido la ruta:",
                     style: TextStyle(
                       fontStyle: FontStyle.italic,
-                      color: Colors.grey[700],
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   Text(
@@ -711,9 +711,9 @@ class _EventoCompartidoWidget extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12.0),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
         borderRadius: BorderRadius.circular(8),
-        color: Colors.grey.shade50,
+        color: Theme.of(context).colorScheme.surface,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -924,7 +924,7 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
     if (!_isInitialized) {
       return Container(
         height: 200,
-        color: Colors.grey[300],
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         child: const Center(child: CircularProgressIndicator()),
       );
     }

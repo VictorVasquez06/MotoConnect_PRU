@@ -8,6 +8,7 @@
 /// - Retornar sesión actualizada
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../data/models/navigation_session.dart';
 import '../../../data/services/navigation/navigation_tracking_service.dart';
@@ -48,70 +49,71 @@ class UpdateNavigationProgressUseCase {
     required LatLng currentLocation,
     required double currentSpeedKmh,
   }) async {
-    try {
-      // 1. Determinar paso actual
-      final newStepIndex = _trackingService.determineCurrentStep(
+    // 1. Determinar paso actual
+    final newStepIndex = _trackingService.determineCurrentStep(
+      currentLocation: currentLocation,
+      steps: currentSession.steps,
+      lastStepIndex: currentSession.currentStepIndex,
+    );
+
+    // 2. Calcular distancia restante
+    final remainingDistance = _trackingService.calculateRemainingDistance(
+      currentLocation: currentLocation,
+      steps: currentSession.steps,
+      currentStepIndex: newStepIndex,
+    );
+
+    // 3. Calcular duración restante
+    final remainingDuration = _trackingService.calculateRemainingDuration(
+      steps: currentSession.steps,
+      currentStepIndex: newStepIndex,
+    );
+
+    // 4. Calcular ETA
+    final eta = _trackingService.calculateETA(
+      remainingDistanceMeters: remainingDistance,
+      currentSpeedKmh: currentSpeedKmh,
+      remainingDurationSeconds: remainingDuration,
+    );
+
+    final etaSeconds = eta.difference(DateTime.now()).inSeconds;
+
+    // 5. Calcular distancia al final del paso actual
+    double? distanceToNextStep;
+    if (newStepIndex < currentSession.steps.length) {
+      distanceToNextStep = _trackingService.calculateDistanceToStepEnd(
         currentLocation: currentLocation,
-        steps: currentSession.steps,
-        lastStepIndex: currentSession.currentStepIndex,
+        currentStep: currentSession.steps[newStepIndex],
       );
-
-      // 2. Calcular distancia restante
-      final remainingDistance = _trackingService.calculateRemainingDistance(
-        currentLocation: currentLocation,
-        steps: currentSession.steps,
-        currentStepIndex: newStepIndex,
-      );
-
-      // 3. Calcular duración restante
-      final remainingDuration = _trackingService.calculateRemainingDuration(
-        steps: currentSession.steps,
-        currentStepIndex: newStepIndex,
-      );
-
-      // 4. Calcular ETA
-      final eta = _trackingService.calculateETA(
-        remainingDistanceMeters: remainingDistance,
-        currentSpeedKmh: currentSpeedKmh,
-        remainingDurationSeconds: remainingDuration,
-      );
-
-      final etaSeconds = eta.difference(DateTime.now()).inSeconds;
-
-      // 5. Calcular distancia al siguiente paso (si hay)
-      double? distanceToNextStep;
-      if (newStepIndex < currentSession.steps.length) {
-        distanceToNextStep = _trackingService.calculateDistanceToStepEnd(
-          currentLocation: currentLocation,
-          currentStep: currentSession.steps[newStepIndex],
-        );
-      }
-
-      // 6. Actualizar en Supabase
-      await _navigationRepository.updateNavigationProgress(
-        sessionId: currentSession.id,
-        currentStepIndex: newStepIndex,
-        currentLocation: currentLocation,
-        distanceToNextStep: distanceToNextStep,
-        etaSeconds: etaSeconds,
-        remainingDistance: remainingDistance,
-      );
-
-      // 7. Calcular distancia recorrida
-      final distanceTraveled = currentSession.totalDistanceMeters -
-          remainingDistance;
-
-      // 8. Calcular tiempo transcurrido
-      final elapsedTime = DateTime.now().difference(currentSession.startTime);
-
-      // 9. Retornar sesión actualizada
-      return currentSession.copyWith(
-        currentStepIndex: newStepIndex,
-        distanceTraveledMeters: distanceTraveled > 0 ? distanceTraveled : 0,
-        elapsedTime: elapsedTime,
-      );
-    } catch (e) {
-      throw Exception('Error al actualizar progreso: ${e.toString()}');
     }
+
+    // 6. Actualizar en Supabase en background (NO bloquea si falla - bug fix)
+    _navigationRepository
+        .updateNavigationProgress(
+          sessionId: currentSession.id,
+          currentStepIndex: newStepIndex,
+          currentLocation: currentLocation,
+          distanceToNextStep: distanceToNextStep,
+          etaSeconds: etaSeconds,
+          remainingDistance: remainingDistance,
+        )
+        .catchError((e) {
+      debugPrint('Warning: No se pudo actualizar progreso en Supabase: $e');
+      return null;
+    });
+
+    // 7. Calcular distancia recorrida
+    final distanceTraveled =
+        currentSession.totalDistanceMeters - remainingDistance;
+
+    // 8. Calcular tiempo transcurrido
+    final elapsedTime = DateTime.now().difference(currentSession.startTime);
+
+    // 9. Retornar sesión actualizada (siempre, independiente de Supabase)
+    return currentSession.copyWith(
+      currentStepIndex: newStepIndex,
+      distanceTraveledMeters: distanceTraveled > 0 ? distanceTraveled : 0,
+      elapsedTime: elapsedTime,
+    );
   }
 }

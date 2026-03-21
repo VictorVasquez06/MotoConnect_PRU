@@ -151,14 +151,19 @@ class NotificationService {
     final notification = message.notification;
     if (notification == null) return;
 
-    final type = message.data['type'] ?? '';
-    final isSessionNotif = type == 'session_started' ||
+    final type = message.data['type'] as String? ?? '';
+    final isSessionNotif = type == 'session' ||
+        type == 'session_started' ||
         type == 'member_joined' ||
-        type == 'session_ended';
+        type == 'session_ended' ||
+        type == 'member_left';
 
     // ID estable basado en el identificador relevante para evitar duplicados
-    final refId = message.data['sesion_id'] ?? message.data['event_id'] ?? '';
-    final notifId = refId.isNotEmpty
+    final refId = message.data['id'] ??
+        message.data['sesion_id'] ??
+        message.data['event_id'] ??
+        '';
+    final notifId = (refId as String).isNotEmpty
         ? (type + refId).hashCode.abs()
         : DateTime.now().millisecondsSinceEpoch.remainder(100000);
 
@@ -201,13 +206,29 @@ class NotificationService {
 
   void _navigateToEvent(Map<String, dynamic> data) {
     if (navigatorKey.currentState == null) return;
-    final type = data['type'] ?? '';
-    final eventId = data['event_id'] as String?;
 
-    if (type == 'session_started' ||
+    final type = data['type'] as String? ?? '';
+
+    // Soporta ambos formatos de payload:
+    //   Nuevo:   { "type": "event"|"session", "id": "<uuid>", "grupo_id": "<uuid>" }
+    //   Legacy:  { "type": "session_started"|..., "event_id": "...", "sesion_id": "..." }
+    final id = data['id'] as String?;
+    final eventId =
+        (id != null && id.isNotEmpty) ? id : data['event_id'] as String?;
+    final grupoId = data['grupo_id'] as String?;
+
+    final isSession = type == 'session' ||
+        type == 'session_started' ||
         type == 'member_joined' ||
-        type == 'session_ended') {
-      navigatorKey.currentState!.pushNamed('/grupos');
+        type == 'session_ended' ||
+        type == 'member_left';
+
+    if (isSession) {
+      if (grupoId != null && grupoId.isNotEmpty) {
+        navigatorKey.currentState!.pushNamed('/grupo-detalle', arguments: grupoId);
+      } else {
+        navigatorKey.currentState!.pushNamed('/grupos');
+      }
     } else if (eventId != null && eventId.isNotEmpty) {
       navigatorKey.currentState!.pushNamed(
         '/evento-detalle',
@@ -225,6 +246,29 @@ class NotificationService {
     if (message != null) {
       _navigateToEvent(message.data);
     }
+  }
+
+  /// Muestra una notificación local inmediata en el canal de sesiones.
+  ///
+  /// Usado para eventos detectados en el cliente (ej: participante abandonó).
+  Future<void> showLocalSesionNotification({
+    required String title,
+    required String body,
+  }) async {
+    await _localNotifications.show(
+      DateTime.now().millisecondsSinceEpoch.remainder(100000),
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'sesiones_channel',
+          'Sesiones Grupales',
+          channelDescription: 'Notificaciones de sesiones de ruta en grupo',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      ),
+    );
   }
 }
 
