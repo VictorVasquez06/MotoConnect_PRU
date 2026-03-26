@@ -108,7 +108,7 @@ Ver guía completa: [`docs/setup/INSTALLATION.md`](docs/setup/INSTALLATION.md)
 
 | Archivo | Contenido |
 |---------|-----------|
-| [docs/database/DATABASE_REPORT.md](docs/database/DATABASE_REPORT.md) | Las 18 tablas, políticas RLS, 20 triggers, funciones, 4 vistas, 3 edge functions, 23 migraciones |
+| [docs/database/InformeBD.md](docs/database/InformeBD.md) | Informe completo de la BD tablas, triggers, buckets |
 
 ### API / Esquema
 
