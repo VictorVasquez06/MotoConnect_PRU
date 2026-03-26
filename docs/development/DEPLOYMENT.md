@@ -158,7 +158,7 @@ No subir claves API al repositorio. Usar configuración por entorno o secretos d
 
 ## Notas de CI/CD
 
-- La rama `MotoConnect_1.2.1` es la rama de desarrollo actual.
+- La rama `MotoConnect_1.2.2` es la rama de desarrollo actual.
 - `main` es la rama estable de producción.
 - Los pull requests deben apuntar a `main` para lanzamientos.
 - Los directorios de plataforma iOS, web, Linux, macOS y Windows han sido eliminados. No restaurarlos a menos que las plataformas sean soportadas activamente.
