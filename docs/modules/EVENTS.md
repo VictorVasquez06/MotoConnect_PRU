@@ -79,17 +79,37 @@ OR EXISTS (
 
 ---
 
-## Flujos del EventsBloc
+## Estado del EventsBloc
 
-El `EventsBloc` maneja los siguientes eventos:
+El `EventsBloc` tiene únicamente dos eventos activos:
 
-- **CargarEventos** — carga lista de eventos próximos desde `EventRepository`
-- **CrearEvento** — crea evento + filas en `evento_grupos`, el trigger dispara notificación
-- **UnirseAEvento** — inscripción del usuario actual
-- **SalirDeEvento** — abandono del evento
-- **EliminarEvento** — solo el creador puede eliminar
+| Evento | Propósito |
+|--------|-----------|
+| `EventsLoadRequested` | Carga la lista de eventos próximos desde `EventRepository` |
+| `EventsRefreshRequested` | Refresca la lista (delega a `EventsLoadRequested`) |
 
-No existe capa de UseCases para este módulo — el BLoC llama directamente a `EventRepository`.
+```dart
+enum EventsStatus { initial, loading, success, error }
+
+class EventsState {
+  final EventsStatus status;
+  final List<Event> events;
+  final String? errorMessage;
+}
+```
+
+### Operaciones que NO pasan por EventsBloc
+
+Las siguientes operaciones se realizan directamente en las pantallas via `EventRepository` o Supabase client, sin pasar por el BLoC:
+
+| Operación | Dónde se ejecuta |
+|-----------|-----------------|
+| Crear evento | `create_event_screen.dart` → `EventRepository` |
+| Eliminar evento | `event_detail_screen.dart` → `EventRepository` |
+| Confirmar asistencia (Iré / Quizá / No iré) | `event_detail_screen.dart` → Supabase directo |
+| Cancelar asistencia | `event_detail_screen.dart` → Supabase directo |
+
+No existe capa de UseCases para este módulo — las pantallas llaman directamente a `EventRepository`.
 
 ---
 

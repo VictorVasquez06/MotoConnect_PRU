@@ -11,39 +11,26 @@ Directorio de talleres mecánicos para motos. Los usuarios pueden registrar tall
 | Archivo | Rol |
 |---------|-----|
 | `lib/presentation/views/talleres/talleres_screen.dart` | Listado de talleres |
-| `lib/presentation/views/talleres/taller_detail_screen.dart` | Detalle del taller |
 | `lib/presentation/blocs/talleres/talleres_bloc.dart` | Estado del módulo |
-| `lib/data/models/taller_model.dart` | Modelo de taller |
 | `lib/data/repositories/taller_repository.dart` | Repositorio |
 | `lib/data/services/api/taller_api_service.dart` | Servicio Supabase |
 | `lib/domain/usecases/talleres/get_talleres_usecase.dart` | Casos de uso |
 
 ---
 
-## Modelo `TallerModel`
+## Datos de taller (Map<String, dynamic>)
 
-```dart
-class TallerModel {
-  final String id;
-  final String nombre;         // NOT NULL
-  final String? direccion;
-  final String? telefono;
-  final String? horario;       // Texto libre: "Lun-Vie 8am-6pm"
-  final double? latitud;
-  final double? longitud;
-  final String? creadoPor;     // usuario_id del creador
-  final String? nombreCreador; // del JOIN con usuarios
+Los talleres se representan como `Map<String, dynamic>` directamente desde la consulta Supabase. Campos relevantes:
 
-  // Getters de conveniencia (aliases en inglés)
-  String get name => nombre;
-  String? get phone => telefono;
-  String? get address => direccion;
-  String? get schedule => horario;
-  double? get latitude => latitud;
-  double? get longitude => longitud;
-  bool get tieneUbicacion => latitud != null && longitud != null;
-}
-```
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| id | uuid | Identificador del taller |
+| nombre | text | Nombre del taller (NOT NULL) |
+| direccion | text? | Dirección del establecimiento |
+| telefono | text? | Número de contacto |
+| horario | text? | Texto libre del horario |
+| latitud / longitud | numeric? | Coordenadas GPS |
+| creado_por | uuid? | usuario_id del creador |
 
 ---
 
@@ -116,21 +103,19 @@ Muestra la información real disponible en la BD:
 
 ```dart
 // Estados
-enum TalleresStatus { initial, loading, loaded, error }
+enum TalleresStatus { initial, loading, loaded, error, processing, deleted }
 
 class TalleresState {
   final TalleresStatus status;
-  final List<TallerModel> talleres;
-  final TallerModel? selectedTaller;
+  final List<Map<String, dynamic>> talleres;
   final String? errorMessage;
 }
 
-// Eventos
+// Eventos activos
 class TalleresLoadRequested extends TalleresEvent {}
-class TallerDetailLoadRequested extends TalleresEvent {
-  final String tallerId;
-}
-class TalleresSearchRequested extends TalleresEvent {
-  final String query;
-}
+class TalleresRefreshRequested extends TalleresEvent {}
+class TalleresSearchRequested extends TalleresEvent { final String query; }
+class TallerAddRequested extends TalleresEvent { /* datos del taller */ }
+class TallerDeleteRequested extends TalleresEvent { final String tallerId; }
+class TalleresErrorCleared extends TalleresEvent {}
 ```

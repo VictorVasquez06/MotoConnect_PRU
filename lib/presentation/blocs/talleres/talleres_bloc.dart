@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../data/models/taller_model.dart';
 import '../../../core/config/supabase_config.dart';
 
 part 'talleres_event.dart';
@@ -24,8 +23,6 @@ class TalleresBloc extends Bloc<TalleresEvent, TalleresState> {
     on<TallerUpdateRequested>(_onUpdateRequested);
     on<TallerDeleteRequested>(_onDeleteRequested);
     on<TallerShareRequested>(_onShareRequested);
-    on<TallerDetailLoadRequested>(_onDetailLoadRequested);
-    on<TalleresFilterChanged>(_onFilterChanged);
     on<TalleresErrorCleared>(_onErrorCleared);
   }
 
@@ -77,7 +74,6 @@ class TalleresBloc extends Bloc<TalleresEvent, TalleresState> {
       emit(state.copyWith(
         status: TalleresStatus.loaded,
         talleres: tempTalleres,
-        filteredTalleres: _filterTalleres(tempTalleres, state.filterQuery),
         clearError: true,
       ));
     } catch (e) {
@@ -202,7 +198,6 @@ class TalleresBloc extends Bloc<TalleresEvent, TalleresState> {
       emit(state.copyWith(
         status: TalleresStatus.deleted,
         talleres: updatedTalleres,
-        filteredTalleres: _filterTalleres(updatedTalleres, state.filterQuery),
         clearError: true,
       ));
 
@@ -278,72 +273,12 @@ class TalleresBloc extends Bloc<TalleresEvent, TalleresState> {
     }
   }
 
-  /// Carga los detalles de un taller
-  Future<void> _onDetailLoadRequested(
-    TallerDetailLoadRequested event,
-    Emitter<TalleresState> emit,
-  ) async {
-    emit(state.copyWith(status: TalleresStatus.loading));
-
-    try {
-      final respuesta = await _supabase
-          .from('talleres')
-          .select('*, usuarios(nombre)')
-          .eq('id', event.tallerId)
-          .single();
-
-      final selectedTaller = TallerModel.fromJson(respuesta);
-
-      emit(state.copyWith(
-        status: TalleresStatus.loaded,
-        selectedTaller: selectedTaller,
-        clearError: true,
-      ));
-    } catch (e) {
-      emit(state.copyWith(
-        status: TalleresStatus.error,
-        errorMessage: 'Error al cargar taller: ${e.toString()}',
-        clearSelectedTaller: true,
-      ));
-      debugPrint('Error en TalleresBloc._onDetailLoadRequested: $e');
-    }
-  }
-
-  /// Filtra los talleres por query
-  void _onFilterChanged(
-    TalleresFilterChanged event,
-    Emitter<TalleresState> emit,
-  ) {
-    emit(state.copyWith(
-      filterQuery: event.query,
-      filteredTalleres: _filterTalleres(state.talleres, event.query),
-    ));
-  }
-
   /// Limpia el mensaje de error
   void _onErrorCleared(
     TalleresErrorCleared event,
     Emitter<TalleresState> emit,
   ) {
     emit(state.copyWith(clearError: true));
-  }
-
-  /// Filtra talleres por nombre o dirección
-  List<TallerConCreador> _filterTalleres(
-    List<TallerConCreador> talleres,
-    String query,
-  ) {
-    if (query.trim().isEmpty) {
-      return talleres;
-    }
-
-    final queryLower = query.toLowerCase();
-    return talleres.where((tallerConCreador) {
-      final taller = tallerConCreador.tallerData;
-      final nombre = (taller['nombre'] as String?)?.toLowerCase() ?? '';
-      final direccion = (taller['direccion'] as String?)?.toLowerCase() ?? '';
-      return nombre.contains(queryLower) || direccion.contains(queryLower);
-    }).toList();
   }
 
   /// Obtiene el nombre de un usuario por su ID (con cache)

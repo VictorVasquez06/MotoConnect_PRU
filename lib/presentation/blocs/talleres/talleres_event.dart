@@ -68,26 +68,6 @@ class TallerShareRequested extends TalleresEvent {
   List<Object?> get props => [tallerData, message];
 }
 
-/// Cargar detalle de un taller
-class TallerDetailLoadRequested extends TalleresEvent {
-  const TallerDetailLoadRequested(this.tallerId);
-
-  final String tallerId;
-
-  @override
-  List<Object?> get props => [tallerId];
-}
-
-/// Filtrar talleres por búsqueda
-class TalleresFilterChanged extends TalleresEvent {
-  const TalleresFilterChanged(this.query);
-
-  final String query;
-
-  @override
-  List<Object?> get props => [query];
-}
-
 /// Limpiar mensaje de error
 class TalleresErrorCleared extends TalleresEvent {
   const TalleresErrorCleared();

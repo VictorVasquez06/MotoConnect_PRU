@@ -11,8 +11,6 @@ import '../../widgets/navigation/navigation_panel.dart';
 import '../../widgets/navigation/navigation_summary_dialog.dart';
 import '../../../domain/usecases/navigation/start_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/update_navigation_progress_usecase.dart';
-import '../../../domain/usecases/navigation/pause_navigation_usecase.dart';
-import '../../../domain/usecases/navigation/resume_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/end_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/recalculate_route_usecase.dart';
 import '../../../data/services/navigation/google_directions_service.dart';
@@ -53,14 +51,6 @@ class NavigationScreen extends StatelessWidget {
           trackingService: trackingService,
           navigationRepository: navigationRepository,
         );
-        final pauseNavigationUseCase = PauseNavigationUseCase(
-          repository: navigationRepository,
-          locationService: locationService,
-        );
-        final resumeNavigationUseCase = ResumeNavigationUseCase(
-          repository: navigationRepository,
-          locationService: locationService,
-        );
         final endNavigationUseCase = EndNavigationUseCase(
           repository: navigationRepository,
           locationService: locationService,
@@ -74,8 +64,6 @@ class NavigationScreen extends StatelessWidget {
         final bloc = NavigationBloc(
           startNavigationUseCase: startNavigationUseCase,
           updateProgressUseCase: updateProgressUseCase,
-          pauseNavigationUseCase: pauseNavigationUseCase,
-          resumeNavigationUseCase: resumeNavigationUseCase,
           endNavigationUseCase: endNavigationUseCase,
           recalculateRouteUseCase: recalculateRouteUseCase,
           locationService: locationService,

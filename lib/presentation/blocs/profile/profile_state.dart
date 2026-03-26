@@ -19,9 +19,6 @@ enum ProfileStatus {
 
   /// Error
   error,
-
-  /// Cuenta eliminada
-  deleted,
 }
 
 /// Estado del ProfileBloc
@@ -35,7 +32,6 @@ class ProfileState extends Equatable {
     this.correo = '',
     this.modeloMoto = '',
     this.apodo = '',
-    this.hasUnsavedChanges = false,
     this.errorMessage,
   });
 
@@ -57,9 +53,6 @@ class ProfileState extends Equatable {
   /// Apodo del usuario
   final String apodo;
 
-  /// Indica si hay cambios sin guardar
-  final bool hasUnsavedChanges;
-
   /// Mensaje de error (si existe)
   final String? errorMessage;
 
@@ -71,7 +64,6 @@ class ProfileState extends Equatable {
     String? correo,
     String? modeloMoto,
     String? apodo,
-    bool? hasUnsavedChanges,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -82,7 +74,6 @@ class ProfileState extends Equatable {
       correo: correo ?? this.correo,
       modeloMoto: modeloMoto ?? this.modeloMoto,
       apodo: apodo ?? this.apodo,
-      hasUnsavedChanges: hasUnsavedChanges ?? this.hasUnsavedChanges,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -95,7 +86,6 @@ class ProfileState extends Equatable {
         correo,
         modeloMoto,
         apodo,
-        hasUnsavedChanges,
         errorMessage,
       ];
 }

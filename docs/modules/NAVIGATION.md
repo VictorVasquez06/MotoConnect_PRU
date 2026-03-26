@@ -1,6 +1,6 @@
-# Navigation Module (Turn-by-Turn)
+# Módulo de Navegación (Giro a Giro)
 
-**Files**:
+**Archivos**:
 - `lib/presentation/views/navigation/navigation_screen.dart`
 - `lib/presentation/blocs/routes/navigation/navigation_bloc.dart`
 - `lib/presentation/blocs/routes/navigation/navigation_state.dart`
@@ -8,71 +8,66 @@
 - `lib/services/navigation_tracking_service.dart`
 - `lib/services/navigation_voice_service.dart`
 - `lib/data/models/navigation_step.dart`
-- `lib/domain/usecases/navigation/` (6 use cases)
+- `lib/domain/usecases/navigation/` (4 casos de uso)
 - `lib/data/repositories/navigation_repository.dart`
 
 ---
 
-## Two Navigation Contexts
+## Dos Contextos de Navegación
 
-### 1. Individual Navigation (NavigationScreen + NavigationBloc)
+### 1. Navegación Individual (NavigationScreen + NavigationBloc)
 
-Used when a user navigates a saved route independently, outside of a group session.
+Se usa cuando el usuario navega una ruta guardada de forma independiente, fuera de una sesión grupal.
 
-- Entry point: `navigation_screen.dart`
-- Driven by `NavigationBloc`
-- Full UseCase layer (the only module in the app with this)
-- Route fetched from Google Directions API
-- Progress persisted to `sesiones_navegacion` and optionally broadcast to `progreso_navegacion_tiempo_real`
-- Completed routes can be saved to `rutas_realizadas`
+- Punto de entrada: `navigation_screen.dart`
+- Gestionado por `NavigationBloc`
+- Única capa de UseCases en toda la app
+- Ruta obtenida desde Google Directions API
+- Progreso persistido en `sesiones_navegacion` y opcionalmente transmitido a `progreso_navegacion_tiempo_real`
+- Rutas completadas pueden guardarse en `rutas_realizadas`
 
-### 2. Group Session Navigation (MapaCompartidoScreen local state)
+### 2. Navegación en Sesión Grupal (Estado local de MapaCompartidoScreen)
 
-Used when a session has an active shared route (`rutas_sesion` record) and the leader starts navigation.
+Se usa cuando una sesión tiene una ruta compartida activa (`rutas_sesion`) y el líder inicia la navegación.
 
-- Entry point: `mapa_compartido_screen.dart` (StatefulWidget)
-- Navigation state managed in local `_navigationSteps` variable — no BLoC
-- `_navigationSteps == null` means no active navigation; `!= null` means navigation is active
-- Voice guidance and off-route detection operate the same as individual navigation
-- Progress streamed to group members via `progreso_navegacion_tiempo_real` Realtime subscription
+- Punto de entrada: `mapa_compartido_screen.dart` (StatefulWidget)
+- Estado de navegación gestionado en la variable local `_navigationSteps` — sin BLoC
+- `_navigationSteps == null` significa sin navegación activa; `!= null` significa navegación activa
+- La guía de voz y detección de desvíos funcionan igual que en la navegación individual
+- Progreso transmitido a los miembros del grupo via suscripción Realtime en `progreso_navegacion_tiempo_real`
 
 ---
 
 ## NavigationBloc
 
-**Location**: `lib/presentation/blocs/routes/navigation/navigation_bloc.dart`
+**Ubicación**: `lib/presentation/blocs/routes/navigation/navigation_bloc.dart`
 
-### Events
+### Eventos Activos
 
-| Event | Purpose |
-|-------|---------|
-| StartNavigation | Begins navigation — triggers route fetch and session creation |
-| UpdateProgress | Called on each GPS fix — advances step, updates distance |
-| PauseNavigation | Pauses location tracking and sets estado = 'paused' |
-| ResumeNavigation | Resumes from paused state |
-| EndNavigation | Completes or cancels session, optionally saves route |
-| RecalculateRoute | Triggered after off-route detection — fetches new route from current position |
+| Evento | Propósito |
+|--------|-----------|
+| NavigationStartRequested | Inicia navegación — dispara obtención de ruta y creación de sesión |
+| NavigationProgressUpdated | Llamado en cada posición GPS — avanza paso, actualiza distancia |
+| NavigationEndRequested | Completa o cancela la sesión, opcionalmente guarda la ruta |
+| NavigationRecalculateRequested | Disparado tras detección de desvío — obtiene nueva ruta desde posición actual |
 
-### States
+### Estados
 
-| State | Meaning |
-|-------|---------|
-| NavigationInitial | No active navigation |
-| NavigationLoading | Route being fetched or session initializing |
-| NavigationActive | Navigation in progress — carries current step, distance, ETA |
-| NavigationPaused | Tracking suspended |
-| NavigationCompleted | Destination reached or manually ended |
-| NavigationError | Error state with message |
-| NavigationOffRoute | Off-route detected, awaiting recalculation |
+| Estado | Significado |
+|--------|-------------|
+| NavigationInitial | Sin navegación activa |
+| NavigationLoading | Obteniendo ruta o inicializando sesión |
+| NavigationActive | Navegación en progreso — contiene paso actual, distancia y ETA |
+| NavigationCompleted | Destino alcanzado o finalización manual |
+| NavigationError | Estado de error con mensaje |
+| NavigationOffRoute | Desvío detectado, esperando recálculo |
 
-### Dependencies
+### Dependencias
 
-NavigationBloc is instantiated in `navigation_screen.dart` with all dependencies injected:
+NavigationBloc se instancia en `navigation_screen.dart` con todas las dependencias inyectadas:
 
 - `StartNavigationUseCase`
 - `UpdateNavigationProgressUseCase`
-- `PauseNavigationUseCase`
-- `ResumeNavigationUseCase`
 - `EndNavigationUseCase`
 - `RecalculateRouteUseCase`
 - `LocationTrackingService`
@@ -81,132 +76,131 @@ NavigationBloc is instantiated in `navigation_screen.dart` with all dependencies
 
 ---
 
-## UseCases (Navigation only)
+## Casos de Uso (solo módulo de Navegación)
 
-Located in `lib/domain/usecases/navigation/`:
+Ubicados en `lib/domain/usecases/navigation/`:
 
-| UseCase | Key Operations |
-|---------|---------------|
-| StartNavigationUseCase | Calls GoogleDirectionsService; decodes step polylines; creates `sesiones_navegacion` record in Supabase |
-| UpdateNavigationProgressUseCase | Snaps GPS position to polyline; determines current step; calculates remaining distance; upserts `progreso_navegacion_tiempo_real` |
-| PauseNavigationUseCase | UPDATE `sesiones_navegacion.estado = 'paused'`; pauses LocationTrackingService |
-| ResumeNavigationUseCase | UPDATE `sesiones_navegacion.estado = 'navigating'`; resumes LocationTrackingService |
-| EndNavigationUseCase | UPDATE `sesiones_navegacion.estado = 'completed'` or `'cancelled'`; optionally INSERT into `rutas_realizadas` |
-| RecalculateRouteUseCase | Calls GoogleDirectionsService from current GPS position to original destination; replaces current steps |
+| UseCase | Operaciones Principales |
+|---------|------------------------|
+| StartNavigationUseCase | Llama a GoogleDirectionsService; decodifica polylines de pasos; crea registro en `sesiones_navegacion` en Supabase |
+| UpdateNavigationProgressUseCase | Hace snap de posición GPS a la polyline; determina paso actual; calcula distancia restante; hace upsert en `progreso_navegacion_tiempo_real` |
+| EndNavigationUseCase | UPDATE `sesiones_navegacion.estado = 'completed'` o `'cancelled'`; opcionalmente INSERT en `rutas_realizadas` |
+| RecalculateRouteUseCase | Llama a GoogleDirectionsService desde la posición GPS actual hasta el destino original; reemplaza los pasos actuales |
 
 ---
 
 ## GoogleDirectionsService
 
-**Location**: `lib/data/services/navigation/google_directions_service.dart`
+**Ubicación**: `lib/data/services/navigation/google_directions_service.dart`
 
-**Protocol**: HTTP — calls Google Directions API directly via `http` package. Does NOT use a Google Maps SDK for routing.
+**Protocolo**: HTTP — llama a Google Directions API directamente via el paquete `http`. No usa el SDK de Google Maps para enrutamiento.
 
-### Step Polylines (Critical Implementation Detail)
+### Polylines por Paso (Detalle de Implementación Crítico)
 
-The service uses **step-level polylines**, not the overview polyline:
+El servicio usa **polylines a nivel de paso**, no la polyline general de resumen:
 
-- Each step in the Directions API response has its own `polyline.points` encoded string.
-- All step polylines are decoded individually and concatenated into a single list of `LatLng` points.
-- This produces significantly more precision than using the overview polyline, which is a simplified approximation.
-- The concatenated polyline is stored in `sesiones_navegacion.polyline_completa`.
+- Cada paso en la respuesta de Directions API tiene su propio string codificado `polyline.points`.
+- Todas las polylines de pasos se decodifican individualmente y se concatenan en una sola lista de puntos `LatLng`.
+- Esto produce significativamente más precisión que usar la polyline de resumen, que es una aproximación simplificada.
+- La polyline concatenada se guarda en `sesiones_navegacion.polyline_completa`.
 
-### Response Model
+### Modelo de Respuesta
 
-`DirectionsResponse` — contains:
-- `List<NavigationStep>` steps
-- Total distance in meters
-- Total duration in seconds
-- Concatenated polyline points
+`DirectionsResponse` — contiene:
+- `List<NavigationStep>` pasos
+- Distancia total en metros
+- Duración total en segundos
+- Puntos de polyline concatenados
 
 ---
 
-## NavigationStep Model
+## Modelo NavigationStep
 
-**Location**: `lib/data/models/navigation_step.dart`
+**Ubicación**: `lib/data/models/navigation_step.dart`
 
-| Field | Type | Purpose |
-|-------|------|---------|
-| id | String | Step identifier |
-| startLocation | LatLng | Step start GPS point |
-| endLocation | LatLng | Step end GPS point |
-| instruction | String | HTML-free instruction text (e.g. "Turn left onto Av. Insurgentes") |
-| maneuver | String | Maneuver type (turn-left, turn-right, straight, etc.) |
-| distanceMeters | double | Step distance in meters |
-| durationSeconds | int | Step estimated duration |
-| polylinePoints | List\<LatLng\> | Decoded step-level polyline points |
+| Campo | Tipo | Propósito |
+|-------|------|-----------|
+| id | String | Identificador del paso |
+| startLocation | LatLng | Punto GPS de inicio del paso |
+| endLocation | LatLng | Punto GPS de fin del paso |
+| instruction | String | Instrucción sin HTML (ej. "Gira a la izquierda en Av. Insurgentes") |
+| maneuver | String | Tipo de maniobra (turn-left, turn-right, straight, etc.) |
+| distanceMeters | double | Distancia del paso en metros |
+| durationSeconds | int | Duración estimada del paso |
+| polylinePoints | List\<LatLng\> | Puntos de polyline del paso decodificados |
 
 ---
 
 ## NavigationTrackingService
 
-**Location**: `lib/services/navigation_tracking_service.dart`
+**Ubicación**: `lib/services/navigation_tracking_service.dart`
 
-### Snap-to-Polyline
+### Snap a Polyline
 
-On each GPS position update, the service projects the user's position onto the nearest segment of the route polyline. This eliminates GPS noise and keeps the map marker on the road.
+En cada actualización de posición GPS, el servicio proyecta la posición del usuario sobre el segmento más cercano de la polyline de la ruta. Esto elimina el ruido GPS y mantiene el marcador del mapa sobre la vía.
 
-### Off-Route Detection
+### Detección de Desvío
 
-- Threshold: **50 meters** from the nearest polyline point.
-- Time requirement: position must remain off-route for **3 consecutive seconds** before triggering.
-- On detection: `NavigationBloc` receives `RecalculateRoute` event.
-- The 3-second delay prevents false positives from momentary GPS jumps.
+- Umbral: **50 metros** desde el punto de polyline más cercano (medido con posición GPS cruda, no snappeada).
+- Requisito temporal: la posición debe permanecer fuera de ruta durante **3 segundos consecutivos** antes de disparar.
+- Al detectar: se activa el recálculo de ruta (`RecalculateRouteUseCase` en NavigationBloc, `_calcularPolylineHaciaDestinoConRetry` en MapaCompartidoScreen).
+- El retardo de 3 segundos evita falsos positivos por saltos momentáneos del GPS.
+- Un flag `_isRecalculating` evita recálculos concurrentes en MapaCompartidoScreen.
 
 ---
 
 ## NavigationVoiceService
 
-**Location**: `lib/services/navigation_voice_service.dart`
+**Ubicación**: `lib/services/navigation_voice_service.dart`
 
-**Engine**: `flutter_tts` package.
+**Motor**: paquete `flutter_tts`.
 
-### Announcement Triggers
+### Activadores de Anuncio
 
-| Trigger | Distance / Condition |
-|---------|---------------------|
-| Approaching maneuver (far) | 200 meters from next step's end point |
-| Approaching maneuver (near) | 50 meters from next step's end point |
-| Step advance | When current step index increments |
+| Activador | Distancia / Condición |
+|-----------|-----------------------|
+| Acercándose a maniobra (lejos) | 200 metros del punto final del siguiente paso |
+| Acercándose a maniobra (cerca) | 50 metros del punto final del siguiente paso |
+| Avance de paso | Cuando el índice del paso actual se incrementa |
 
-Announcements use the `instruction` field from the upcoming `NavigationStep`. The service checks proximity on each position update and fires TTS only once per distance threshold (state tracked internally).
+Los anuncios usan el campo `instruction` del próximo `NavigationStep`. El servicio verifica la proximidad en cada actualización de posición y dispara TTS solo una vez por umbral de distancia (estado rastreado internamente).
 
 ---
 
-## NavigationProgress (Group Broadcast)
+## Progreso de Navegación (Transmisión Grupal)
 
-When navigating within a group session, progress is written to `progreso_navegacion_tiempo_real` on each GPS update:
+Al navegar dentro de una sesión grupal, el progreso se escribe en `progreso_navegacion_tiempo_real` en cada actualización GPS:
 
-| Field Written | Value |
+| Campo Escrito | Valor |
 |--------------|-------|
-| sesion_navegacion_id | Current `sesiones_navegacion.id` |
+| sesion_navegacion_id | ID de `sesiones_navegacion` actual |
 | usuario_id | `auth.uid()` |
-| paso_actual | Current step index |
-| ubicacion_lat / ubicacion_lng | Snapped GPS position |
-| distancia_siguiente_paso | Meters to next maneuver |
-| eta_segundos | Estimated seconds to destination |
-| distancia_restante_metros | Remaining route distance |
+| paso_actual | Índice del paso actual |
+| ubicacion_lat / ubicacion_lng | Posición GPS snappeada |
+| distancia_siguiente_paso | Metros hasta la siguiente maniobra |
+| eta_segundos | Segundos estimados hasta el destino |
+| distancia_restante_metros | Distancia restante de la ruta |
 | ultima_actualizacion | `now()` |
 
-Group members subscribed in `MapaCompartidoScreen` receive these updates via the `navigationProgress` StreamSubscription on `progreso_navegacion_tiempo_real`.
+Los miembros del grupo suscritos en `MapaCompartidoScreen` reciben estas actualizaciones via la suscripción `navigationProgress` en `progreso_navegacion_tiempo_real`.
 
 ---
 
-## Database Tables Used
+## Tablas de Base de Datos
 
 ### sesiones_navegacion
 
-- One record per navigation session.
-- `estado` values: `planning`, `navigating`, `paused`, `completed`, `cancelled`, `offRoute`.
-- `pasos` (jsonb): full array of `NavigationStep` objects.
-- `polyline_completa` (jsonb): concatenated step polyline points.
-- `paso_actual` and `distancia_recorrida_metros` updated as user progresses.
+- Un registro por sesión de navegación.
+- Valores de `estado`: `planning`, `navigating`, `completed`, `cancelled`, `offRoute`.
+- `pasos` (jsonb): array completo de objetos `NavigationStep`.
+- `polyline_completa` (jsonb): puntos de polyline concatenados de todos los pasos.
+- `paso_actual` y `distancia_recorrida_metros` se actualizan conforme el usuario avanza.
 
 ### progreso_navegacion_tiempo_real
 
-- Upserted on each GPS fix during active navigation.
-- NOT NULL constraints on `sesion_navegacion_id` and `usuario_id` (enforced since migration 2026-03-20).
-- SELECT RLS allows own user OR group members (via JOIN chain: `sesiones_navegacion → sesiones_ruta_activa → miembros_grupo`).
+- Se hace upsert en cada posición GPS durante la navegación activa.
+- Restricciones NOT NULL en `sesion_navegacion_id` y `usuario_id` (aplicadas desde migración 2026-03-20).
+- RLS SELECT permite al propio usuario O a miembros del grupo (via cadena JOIN: `sesiones_navegacion → sesiones_ruta_activa → miembros_grupo`).
 
 ---
 
@@ -214,27 +208,27 @@ Group members subscribed in `MapaCompartidoScreen` receive these updates via the
 
 ### sesiones_navegacion
 
-| Operation | Condition |
+| Operación | Condición |
 |-----------|-----------|
-| SELECT | `auth.uid() = usuario_id` — private to the navigator |
+| SELECT | `auth.uid() = usuario_id` — privado para el navegante |
 | INSERT | `auth.uid() = usuario_id` |
 | UPDATE | `auth.uid() = usuario_id` |
 | DELETE | `auth.uid() = usuario_id` |
 
 ### progreso_navegacion_tiempo_real
 
-| Operation | Condition |
+| Operación | Condición |
 |-----------|-----------|
-| SELECT | `auth.uid() = usuario_id` OR user is group member via session chain |
+| SELECT | `auth.uid() = usuario_id` O usuario es miembro del grupo via cadena de sesión |
 | INSERT | `auth.uid() = usuario_id` |
 | UPDATE | `auth.uid() = usuario_id` |
 | DELETE | `auth.uid() = usuario_id` |
 
 ---
 
-## Route Saving After Completion
+## Guardado de Ruta al Finalizar
 
-When `EndNavigationUseCase` completes with status `completed` (destination reached), the app offers to save the route:
+Cuando `EndNavigationUseCase` finaliza con estado `completed` (destino alcanzado), la app ofrece guardar la ruta:
 
-- INSERT into `rutas_realizadas` with `usuario_id`, `nombre` (destination name), `puntos` (array of waypoints traveled), `distancia_km`, `duracion_minutos`, and optional `tipo`.
-- This is the same table used by the Routes module for saved/planned routes.
+- INSERT en `rutas_realizadas` con `usuario_id`, `nombre_ruta` (nombre del destino), `puntos` (array de waypoints recorridos), `distancia_km`, `duracion_minutos`.
+- Es la misma tabla usada por el módulo de Rutas para rutas guardadas.

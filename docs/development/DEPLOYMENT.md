@@ -1,12 +1,12 @@
-# Deployment — MotoConnect
+# Despliegue — MotoConnect
 
-**Current Version**: 1.2.1+1
-**Current Branch**: MotoConnect_1.2.0
-**Platform**: Android only (iOS, web, Linux, macOS, Windows have been removed from the project)
+**Versión actual**: 1.2.1+1
+**Rama actual**: MotoConnect_1.2.1
+**Plataforma**: Solo Android (iOS, web, Linux, macOS y Windows han sido eliminados del proyecto)
 
 ---
 
-## Android Build
+## Build Android
 
 ### Debug
 
@@ -14,7 +14,7 @@
 flutter build apk --debug
 ```
 
-Output: `build/app/outputs/flutter-apk/app-debug.apk`
+Salida: `build/app/outputs/flutter-apk/app-debug.apk`
 
 ### Release (APK)
 
@@ -22,17 +22,17 @@ Output: `build/app/outputs/flutter-apk/app-debug.apk`
 flutter build apk --release
 ```
 
-Output: `build/app/outputs/flutter-apk/app-release.apk`
+Salida: `build/app/outputs/flutter-apk/app-release.apk`
 
-### Release (App Bundle — for Play Store)
+### Release (App Bundle — para Play Store)
 
 ```bash
 flutter build appbundle --release
 ```
 
-Output: `build/app/outputs/bundle/release/app-release.aab`
+Salida: `build/app/outputs/bundle/release/app-release.aab`
 
-### Run on Connected Device
+### Ejecutar en dispositivo conectado
 
 ```bash
 flutter run --release
@@ -40,69 +40,69 @@ flutter run --release
 
 ---
 
-## Build Configuration
+## Configuración del Build
 
-**Build file**: `android/app/build.gradle.kts` (Kotlin DSL)
+**Archivo de build**: `android/app/build.gradle.kts` (Kotlin DSL)
 
-**Min SDK**: Check `build.gradle.kts` for `minSdk` value.
-**Target SDK**: Check `build.gradle.kts` for `targetSdk` value.
+**Min SDK**: Ver valor de `minSdk` en `build.gradle.kts`.
+**Target SDK**: Ver valor de `targetSdk` en `build.gradle.kts`.
 
-**Version name and code** are set in `pubspec.yaml`:
+**Nombre y código de versión** se configuran en `pubspec.yaml`:
 
 ```yaml
 version: 1.2.1+1
-# 1.2.1 = versionName (displayed to users)
-# 1    = versionCode (integer, must increment on each Play Store upload)
+# 1.2.1 = versionName (mostrado al usuario)
+# 1     = versionCode (entero, debe incrementarse en cada subida a Play Store)
 ```
 
-To bump version for a new release, update this line in `pubspec.yaml`.
+Para actualizar la versión en un nuevo lanzamiento, modificar esta línea en `pubspec.yaml`.
 
 ---
 
-## Signing
+## Firmado
 
-A release build requires a keystore. Configure signing in `android/app/build.gradle.kts` using a `signingConfigs` block. Store keystore credentials outside the repository (environment variables or a `key.properties` file excluded via `.gitignore`).
-
----
-
-## Pre-Release Checklist
-
-- [ ] Update `version` in `pubspec.yaml` (increment versionCode for Play Store)
-- [ ] Confirm `SUPABASE_URL` and `SUPABASE_ANON_KEY` point to production project (`otxzwutudsruildrtuzy`)
-- [ ] Confirm `GOOGLE_MAPS_API_KEY` is set in `android/app/src/main/AndroidManifest.xml`
-- [ ] Confirm `google-services.json` for Firebase is present in `android/app/`
-- [ ] Run `flutter pub get` to ensure dependencies are up to date
-- [ ] Run `flutter analyze` — fix all warnings and errors
-- [ ] Test on a physical Android device (emulators do not reliably test GPS or foreground services)
-- [ ] Verify notification channels appear correctly:
-  - `geolocator_channel_01` (IMPORTANCE_LOW) — location tracking foreground notification
-  - `eventos_channel` (IMPORTANCE_HIGH) — event push notifications
-  - `sesiones_channel` (IMPORTANCE_HIGH) — session and SOS push notifications
-- [ ] Test background GPS tracking (minimize app while in `MapaCompartidoScreen`)
-- [ ] Test FCM push notifications (create event, start session)
-- [ ] Verify Supabase Realtime connections in `MapaCompartidoScreen` (participant updates, location updates)
-- [ ] Verify turn-by-turn navigation voice guidance
-- [ ] Verify off-route detection and recalculation
+Un build de release requiere un keystore. Configurar el firmado en `android/app/build.gradle.kts` usando un bloque `signingConfigs`. Guardar las credenciales del keystore fuera del repositorio (variables de entorno o archivo `key.properties` excluido via `.gitignore`).
 
 ---
 
-## Edge Function Deployment
+## Lista de Verificación Pre-Lanzamiento
 
-Edge Functions are deployed via the Supabase CLI.
+- [ ] Actualizar `version` en `pubspec.yaml` (incrementar versionCode para Play Store)
+- [ ] Confirmar que `SUPABASE_URL` y `SUPABASE_ANON_KEY` apuntan al proyecto de producción (`otxzwutudsruildrtuzy`)
+- [ ] Confirmar que `GOOGLE_MAPS_API_KEY` está configurada en `android/app/src/main/AndroidManifest.xml`
+- [ ] Confirmar que `google-services.json` de Firebase está en `android/app/`
+- [ ] Ejecutar `flutter pub get` para asegurar que las dependencias estén actualizadas
+- [ ] Ejecutar `flutter analyze` — corregir todos los warnings y errores
+- [ ] Probar en un dispositivo Android físico (los emuladores no reproducen fielmente GPS ni servicios en primer plano)
+- [ ] Verificar que los canales de notificación aparezcan correctamente:
+  - `geolocator_channel_01` (IMPORTANCE_LOW) — notificación del servicio de ubicación en primer plano
+  - `eventos_channel` (IMPORTANCE_HIGH) — notificaciones push de eventos
+  - `sesiones_channel` (IMPORTANCE_HIGH) — notificaciones push de sesiones y SOS
+- [ ] Probar seguimiento de GPS en segundo plano (minimizar app mientras se está en `MapaCompartidoScreen`)
+- [ ] Probar notificaciones push FCM (crear evento, iniciar sesión)
+- [ ] Verificar conexiones Supabase Realtime en `MapaCompartidoScreen` (actualizaciones de participantes y ubicaciones)
+- [ ] Verificar guía de voz en navegación giro a giro
+- [ ] Verificar detección de desvío y recálculo de ruta
 
-### Install / Update CLI
+---
+
+## Despliegue de Edge Functions
+
+Las Edge Functions se despliegan via el CLI de Supabase.
+
+### Instalar / Actualizar CLI
 
 ```bash
 npm install -g supabase
 ```
 
-### Login
+### Iniciar sesión
 
 ```bash
 supabase login
 ```
 
-### Deploy a Single Function
+### Desplegar una función específica
 
 ```bash
 supabase functions deploy send-session-notification --project-ref otxzwutudsruildrtuzy
@@ -110,55 +110,55 @@ supabase functions deploy send-event-notification --project-ref otxzwutudsruildr
 supabase functions deploy send-event-reminders --project-ref otxzwutudsruildrtuzy
 ```
 
-### Deploy All Functions
+### Desplegar todas las funciones
 
 ```bash
 supabase functions deploy --project-ref otxzwutudsruildrtuzy
 ```
 
-### Edge Function Environment Secrets
+### Secretos de entorno de las Edge Functions
 
-Edge Functions require Firebase service account credentials for FCM. Set these as Supabase secrets:
+Las Edge Functions requieren credenciales de cuenta de servicio de Firebase para FCM. Configurar como secretos de Supabase:
 
 ```bash
 supabase secrets set FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",...}' --project-ref otxzwutudsruildrtuzy
 ```
 
-Secrets are accessible inside edge functions via `Deno.env.get('FIREBASE_SERVICE_ACCOUNT')`.
+Los secretos son accesibles dentro de las edge functions via `Deno.env.get('FIREBASE_SERVICE_ACCOUNT')`.
 
 ---
 
-## Database Migrations
+## Migraciones de Base de Datos
 
-Migrations are tracked in `supabase/migrations/`. Apply pending migrations:
+Las migraciones se rastrean en `supabase/migrations/`. Aplicar migraciones pendientes:
 
 ```bash
 supabase db push --project-ref otxzwutudsruildrtuzy
 ```
 
-To create a new migration file:
+Para crear un nuevo archivo de migración:
 
 ```bash
-supabase migration new <migration_name>
+supabase migration new <nombre_migracion>
 ```
 
-This creates a timestamped SQL file in `supabase/migrations/`. Write the migration SQL, then push.
+Esto crea un archivo SQL con timestamp en `supabase/migrations/`. Escribir el SQL de la migración y luego ejecutar push.
 
 ---
 
-## Environment Variables
+## Variables de Entorno
 
-The app reads Supabase and Google Maps configuration at build time. These values are typically set in:
-- `lib/core/config/` or directly in `main.dart`
-- `android/app/src/main/AndroidManifest.xml` for the Maps API key
+La app lee la configuración de Supabase y Google Maps en tiempo de build. Estos valores se configuran en:
+- `lib/core/constants/api_constants.dart` y `lib/core/config/supabase_config.dart` para Supabase
+- `android/app/src/main/AndroidManifest.xml` para la clave de Maps API
 
-Do not commit API keys to the repository. Use environment-specific configuration or CI/CD secrets.
+No subir claves API al repositorio. Usar configuración por entorno o secretos de CI/CD.
 
 ---
 
-## CI/CD Notes
+## Notas de CI/CD
 
-- Branch `MotoConnect_1.2.0` is the current development branch.
-- `main` is the production-stable branch.
-- Pull requests should target `main` for releases.
-- The iOS, web, Linux, macOS, and Windows platform directories have been removed. Do not restore them unless the platforms are being actively supported.
+- La rama `MotoConnect_1.2.1` es la rama de desarrollo actual.
+- `main` es la rama estable de producción.
+- Los pull requests deben apuntar a `main` para lanzamientos.
+- Los directorios de plataforma iOS, web, Linux, macOS y Windows han sido eliminados. No restaurarlos a menos que las plataformas sean soportadas activamente.

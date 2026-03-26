@@ -1,96 +1,95 @@
-# MotoConnect — Architecture
+# MotoConnect — Arquitectura
 
-**Version**: 1.2.1+1
+**Versión**: 1.2.1+1
 **Flutter**: 3.35.3 / Dart SDK ^3.7.0
-**Platform**: Android only (iOS, web, Linux, macOS, Windows removed)
-**State Management**: flutter_bloc
-**Backend**: Supabase (project: otxzwutudsruildrtuzy, region: us-east-2)
+**Plataforma**: Solo Android (iOS, web, Linux, macOS y Windows eliminados)
+**Gestión de Estado**: flutter_bloc
+**Backend**: Supabase (proyecto: otxzwutudsruildrtuzy, región: us-east-2)
 
 ---
 
-## Overview
+## Visión General
 
-MotoConnect uses a **partial Clean Architecture**. Only the Navigation module has a full UseCase layer. All other modules go from BLoC directly to a Repository or directly to Supabase — no intermediate use cases exist for them.
+MotoConnect usa una **Clean Architecture parcial**. Solo el módulo de Navegación tiene una capa UseCase completa. Todos los demás módulos van del BLoC directamente a un Repository o directamente a Supabase — no existen use cases intermedios para ellos.
 
-This is intentional: the UseCase layer was removed for non-Navigation modules during dead code cleanup (branch MotoConnect_1.2.0).
+Esto es intencional: la capa UseCase fue eliminada para los módulos que no son Navegación durante la limpieza de código muerto (rama MotoConnect_1.2.0).
 
 ---
 
-## Layer Structure
+## Estructura de Capas
 
-### 1. Presentation Layer (`lib/presentation/`)
+### 1. Capa de Presentación (`lib/presentation/`)
 
-- **Views** — Flutter Widgets (screens). Located in `lib/presentation/views/`.
-- **BLoCs** — Business Logic Components. Located in `lib/presentation/blocs/`.
-- Views subscribe to BLoC states and dispatch BLoC events.
-- One exception: `MapaCompartidoScreen` is a `StatefulWidget` with local state — no BLoC drives it.
+- **Views** — Widgets Flutter (pantallas). Ubicadas en `lib/presentation/views/`.
+- **BLoCs** — Componentes de Lógica de Negocio. Ubicados en `lib/presentation/blocs/`.
+- Las vistas se suscriben a los estados del BLoC y despachan eventos BLoC.
+- Excepción: `MapaCompartidoScreen` es un `StatefulWidget` con estado local — ningún BLoC lo maneja.
 
-### 2. Domain Layer (`lib/domain/`) — Navigation module only
+### 2. Capa de Dominio (`lib/domain/`) — Solo módulo de Navegación
 
-- **UseCases** — each encapsulates a single operation.
-- Only the Navigation module has this layer. No use cases exist for Auth, Routes, Events, Community, Talleres, or Groups.
+- **UseCases** — cada uno encapsula una sola operación.
+- Solo el módulo de Navegación tiene esta capa. No existen use cases para Auth, Routes, Events, Community, Talleres o Groups.
 
-### 3. Data Layer (`lib/data/`)
+### 3. Capa de Datos (`lib/data/`)
 
-- **Repositories** — abstract Supabase operations (4 repositories exist).
-- **Models** — immutable data classes with `fromJson`/`toJson`/`copyWith`.
-- **Services** (`lib/data/services/`) — API wrappers (GoogleDirectionsService, AuthApiService).
+- **Repositories** — abstraen las operaciones de Supabase (existen 4 repositories).
+- **Models** — clases de datos inmutables con `fromJson`/`toJson`/`copyWith`.
+- **Services** (`lib/data/services/`) — wrappers de API (GoogleDirectionsService, AuthApiService).
 
-### 4. Services Layer (`lib/services/`)
+### 4. Capa de Servicios (`lib/services/`)
 
-Platform services that operate independently of the BLoC/repository pattern:
+Servicios de plataforma que operan independientemente del patrón BLoC/repository:
 - LocationTrackingService
 - NavigationVoiceService
 - NavigationTrackingService
 - MarkerStateManager
 - NotificationService
 
-### 5. Core Layer (`lib/core/`)
+### 5. Capa Core (`lib/core/`)
 
-- `theme/` — AppTheme with light/dark themes, ThemeCubit
-- `config/` — app configuration, environment values
-- `constants/` — app-wide constants
+- `theme/` — AppTheme con temas claro/oscuro, ThemeCubit
+- `config/` — configuración de la app, valores de entorno
+- `constants/` — constantes globales de la app
 
 ---
 
-## Data Flow by Module Type
+## Flujo de Datos por Tipo de Módulo
 
-### Navigation module (full Clean Architecture)
+### Módulo de Navegación (Clean Architecture completa)
 
 ```
-NavigationScreen (View)
-    ↓ dispatches events
+NavigationScreen (Vista)
+    ↓ despacha eventos
 NavigationBloc
-    ↓ calls UseCases
+    ↓ llama UseCases
 StartNavigationUseCase / UpdateNavigationProgressUseCase /
-PauseNavigationUseCase / ResumeNavigationUseCase /
 EndNavigationUseCase / RecalculateRouteUseCase
-    ↓ calls
+    ↓ llama
 NavigationRepository ← → Supabase (sesiones_navegacion, progreso_navegacion_tiempo_real)
-LocationTrackingService ← → geolocator / Android foreground service
+LocationTrackingService ← → geolocator / servicio en primer plano Android
 NavigationVoiceService ← → flutter_tts
-NavigationTrackingService ← → polyline snap / off-route detection
+NavigationTrackingService ← → snap a polyline / detección de desvío
 GoogleDirectionsService ← → Google Directions API (HTTP)
 ```
 
-### All other modules (BLoC → Repository → Supabase)
+### Todos los demás módulos (BLoC → Repository → Supabase)
 
 ```
-Screen (View)
+Pantalla (Vista)
     ↓
 BLoC
     ↓
-Repository (if one exists) OR direct Supabase client call
+Repository (si existe) O llamada directa al cliente Supabase
     ↓
 Supabase
 ```
 
-### MapaCompartidoScreen (StatefulWidget exception)
+### MapaCompartidoScreen (excepción StatefulWidget)
 
 ```
-MapaCompartidoScreen (StatefulWidget, local state)
-    ↓ direct subscriptions
-6 Supabase Realtime StreamSubscriptions
+MapaCompartidoScreen (StatefulWidget, estado local)
+    ↓ suscripciones directas
+6 StreamSubscriptions de Supabase Realtime
     ↓
 ubicaciones_tiempo_real, participantes_sesion,
 progreso_navegacion_tiempo_real, rutas_sesion,
@@ -101,75 +100,73 @@ sesiones_ruta_activa, connectivity
 
 ## BLoCs
 
-| BLoC | Scope | Dependencies |
-|------|-------|-------------|
-| AuthBloc | Global (app-level, provided in MaterialApp) | AuthRepository |
-| LoginBloc | Per-screen | AuthRepository |
-| RoutesBloc | Per-screen | Supabase client directly |
-| SavedRoutesBloc | Per-screen | Supabase client directly |
-| NavigationBloc | Per-screen | StartNavigationUseCase, UpdateNavigationProgressUseCase, PauseNavigationUseCase, ResumeNavigationUseCase, EndNavigationUseCase, RecalculateRouteUseCase, LocationTrackingService, NavigationVoiceService, NavigationTrackingService |
-| EventsBloc | Per-screen | Supabase client directly |
-| CommunityBloc | Per-screen | Supabase client directly |
-| ProfileBloc | Per-screen | Supabase client directly |
-| TalleresBloc | Per-screen | Supabase client directly |
-| ThemeCubit | Global (app-level) | SharedPreferences |
+| BLoC | Alcance | Dependencias |
+|------|---------|-------------|
+| AuthBloc | Global (nivel app, provisto en MaterialApp) | AuthRepository |
+| LoginBloc | Por pantalla | AuthRepository |
+| RoutesBloc | Por pantalla | Supabase client directo |
+| SavedRoutesBloc | Por pantalla | Supabase client directo |
+| NavigationBloc | Por pantalla | StartNavigationUseCase, UpdateNavigationProgressUseCase, EndNavigationUseCase, RecalculateRouteUseCase, LocationTrackingService, NavigationVoiceService, NavigationTrackingService |
+| EventsBloc | Por pantalla | EventRepository |
+| CommunityBloc | Por pantalla | Supabase client directo |
+| ProfileBloc | Por pantalla | Supabase client directo |
+| TalleresBloc | Por pantalla | Supabase client directo |
+| ThemeCubit | Global (nivel app) | SharedPreferences |
 
-**Removed (dead code)**: HomeBloc was never instantiated and has been deleted.
+**Eliminados (código muerto)**: HomeBloc nunca fue instanciado y fue eliminado. PauseNavigationUseCase y ResumeNavigationUseCase eliminados en v1.2.1 — ninguna vista despachaba los eventos correspondientes.
 
 ---
 
-## UseCases (Navigation module only)
+## UseCases (solo módulo de Navegación)
 
-Located in `lib/domain/usecases/navigation/`:
+Ubicados en `lib/domain/usecases/navigation/`:
 
-| UseCase | Purpose |
-|---------|---------|
-| StartNavigationUseCase | Initializes a navigation session, fetches route from GoogleDirectionsService, persists to Supabase |
-| UpdateNavigationProgressUseCase | Updates current step, snapped position, distance; writes to progreso_navegacion_tiempo_real |
-| PauseNavigationUseCase | Sets navigation estado to 'paused', pauses location tracking |
-| ResumeNavigationUseCase | Resumes from paused state, restarts location tracking |
-| EndNavigationUseCase | Completes or cancels navigation, optionally saves to rutas_realizadas |
-| RecalculateRouteUseCase | Triggered after off-route detection; calls GoogleDirectionsService for new route from current position |
+| UseCase | Propósito |
+|---------|-----------|
+| StartNavigationUseCase | Inicia una sesión de navegación, obtiene la ruta desde GoogleDirectionsService, persiste en Supabase |
+| UpdateNavigationProgressUseCase | Actualiza el paso actual, posición snappeada y distancia; escribe en progreso_navegacion_tiempo_real |
+| EndNavigationUseCase | Completa o cancela la navegación, opcionalmente guarda en rutas_realizadas |
+| RecalculateRouteUseCase | Activado tras detección de desvío; llama a GoogleDirectionsService para nueva ruta desde posición actual |
 
 ---
 
 ## Repositories
 
-Located in `lib/data/repositories/`:
+Ubicados en `lib/data/repositories/`:
 
-| Repository | Handles |
-|-----------|---------|
-| GrupoRepository | Groups, sessions (sesiones_ruta_activa), participants, real-time location upserts, shared routes (rutas_sesion) |
-| NavigationRepository | Navigation sessions (sesiones_navegacion), progress tracking (progreso_navegacion_tiempo_real), state streaming |
-| EventRepository | Events CRUD, participation management, evento_grupos associations |
-| AuthRepository | Sign in, sign up, Google OAuth, sign out, session management |
+| Repository | Maneja |
+|-----------|--------|
+| GrupoRepository | Grupos, sesiones (sesiones_ruta_activa), participantes, upserts de ubicación en tiempo real, rutas compartidas (rutas_sesion) |
+| NavigationRepository | Sesiones de navegación (sesiones_navegacion), seguimiento de progreso (progreso_navegacion_tiempo_real), streaming de estado |
+| EventRepository | CRUD de eventos, gestión de participación, asociaciones evento_grupos |
+| AuthRepository | Inicio de sesión, registro, Google OAuth, cierre de sesión, gestión de sesión |
 
-**Removed (dead code)**: TallerRepository, PostRepository, UserRepository, RouteRepository, RouteApiService, TallerApiService, UserApiService, PostApiService, CacheService, StorageService, ProfileService.
+**Eliminados (código muerto)**: TallerRepository, PostRepository, UserRepository, RouteRepository, RouteApiService, TallerApiService, UserApiService, PostApiService, CacheService, StorageService, ProfileService.
 
 ---
 
-## Data Services
+## Servicios de Datos
 
 ### `lib/data/services/`
 
-| Service | Purpose |
-|---------|---------|
-| GoogleDirectionsService | Makes HTTP calls to Google Directions API; decodes step-level polylines; concatenates step polylines for full route precision |
-| AuthApiService | Wraps Supabase auth operations (signIn, signUp, OAuth, signOut) |
+| Servicio | Propósito |
+|----------|-----------|
+| GoogleDirectionsService | Realiza llamadas HTTP a Google Directions API; decodifica polylines por paso; concatena polylines para precisión completa de la ruta |
+| AuthApiService | Envuelve las operaciones de Supabase auth (signIn, signUp, OAuth, signOut) |
 
 ### `lib/services/`
 
-| Service | Purpose |
-|---------|---------|
-| LocationTrackingService | GPS position stream via geolocator; manages Android foreground service via `ForegroundNotificationConfig`; publishes to `geolocator_channel_01` notification channel |
-| NavigationVoiceService | Text-to-speech via flutter_tts; triggers announcements at 200m and 50m from next maneuver, and on step change |
-| NavigationTrackingService | Snap-to-polyline for GPS precision; off-route detection with 3-second / 50-meter threshold |
-| MarkerStateManager | Manages Google Maps marker state for participants in `MapaCompartidoScreen` |
-| NotificationService | FCM token registration; stores token in `fcm_tokens` table; handles incoming FCM messages |
+| Servicio | Propósito |
+|----------|-----------|
+| LocationTrackingService | Stream de posición GPS via geolocator; gestiona el servicio en primer plano de Android via `ForegroundNotificationConfig`; publica en el canal `geolocator_channel_01` |
+| NavigationVoiceService | Texto a voz via flutter_tts; dispara anuncios a 200m y 50m de la siguiente maniobra, y al cambiar de paso |
+| NavigationTrackingService | Snap a polyline para precisión GPS; detección de desvío con umbral de 3 segundos / 50 metros |
+| MarkerStateManager | Gestiona el estado de los marcadores de Google Maps para participantes en `MapaCompartidoScreen` |
+| NotificationService | Registro de token FCM; guarda token en tabla `fcm_tokens`; maneja mensajes FCM entrantes |
 
 ---
 
-## Screens
+## Pantallas
 
 ```
 lib/presentation/views/
@@ -179,10 +176,9 @@ lib/presentation/views/
 │   ├── register_screen.dart
 │   └── reset_password_screen.dart
 ├── home/
-│   └── home_screen.dart          ← bottom navigation, 5 modules
+│   └── home_screen.dart              ← navegación inferior, 5 módulos
 ├── profile/
-│   ├── profile_screen.dart
-│   └── edit_profile_screen.dart
+│   └── profile_screen.dart
 ├── events/
 │   ├── events_screen.dart
 │   ├── event_detail_screen.dart
@@ -190,43 +186,38 @@ lib/presentation/views/
 ├── routes/
 │   ├── rutas_screen.dart
 │   ├── saved_routes_screen.dart
-│   ├── create_route_screen.dart
-│   ├── route_detail_screen.dart
 │   └── map_picker_screen.dart
 ├── talleres/
-│   ├── talleres_screen.dart
-│   └── taller_detail_screen.dart
+│   └── talleres_screen.dart
 ├── community/
-│   ├── community_screen.dart
-│   ├── create_post_screen.dart
-│   └── post_detail_screen.dart
+│   └── community_screen.dart
 ├── grupos/
 │   ├── grupos_screen.dart
 │   ├── detalle_grupo_screen.dart
 │   ├── crear_grupo_screen.dart
 │   ├── editar_grupo_screen.dart
 │   ├── unirse_grupo_screen.dart
-│   └── mapa_compartido_screen.dart   ← StatefulWidget, local state
+│   └── mapa_compartido_screen.dart   ← StatefulWidget, estado local
 └── navigation/
-    └── navigation_screen.dart        ← wraps NavigationBloc + all dependencies
+    └── navigation_screen.dart        ← instancia NavigationBloc con todas las dependencias
 ```
 
 ---
 
-## Key Package Versions
+## Versiones de Paquetes Principales
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| flutter_bloc | ^8.1.3 | BLoC state management |
-| equatable | ^2.0.5 | Value equality for BLoC events/states |
-| supabase_flutter | ^2.9.0 | Supabase client + Realtime + Auth |
-| google_maps_flutter | ^2.12.0 | Maps rendering |
-| geolocator | ^11.0.0 | GPS + Android foreground service |
-| permission_handler | ^11.0.0 | Runtime permissions |
-| flutter_tts | ^4.2.0 | Text-to-speech for voice guidance |
-| firebase_messaging | ^15.2.5 | FCM push notifications |
-| flutter_local_notifications | ^18.0.1 | Local notification display |
-| http | ^0.13.6 | Google Directions API HTTP calls |
-| shared_preferences | ^2.2.2 | Theme persistence |
+| Paquete | Versión | Propósito |
+|---------|---------|-----------|
+| flutter_bloc | ^8.1.3 | Gestión de estado BLoC |
+| equatable | ^2.0.5 | Igualdad por valor para eventos/estados del BLoC |
+| supabase_flutter | ^2.9.0 | Cliente Supabase + Realtime + Auth |
+| google_maps_flutter | ^2.12.0 | Renderizado de mapas |
+| geolocator | ^11.0.0 | GPS + servicio en primer plano Android |
+| permission_handler | ^11.0.0 | Permisos en tiempo de ejecución |
+| flutter_tts | ^4.2.0 | Texto a voz para guía de navegación |
+| firebase_messaging | ^15.2.5 | Notificaciones push FCM |
+| flutter_local_notifications | ^18.0.1 | Visualización de notificaciones locales |
+| http | ^0.13.6 | Llamadas HTTP a Google Directions API |
+| shared_preferences | ^2.2.2 | Persistencia del tema |
 | app_links | ^6.4.0 | Deep links |
-| package_info_plus | ^8.0.0 | App version display |
+| package_info_plus | ^8.0.0 | Visualización de versión de la app |

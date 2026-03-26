@@ -61,20 +61,26 @@ Las configuraciones están embebidas directamente en el código (no en archivos 
 
 ---
 
-## Rutas de Navegación (RouteConstants)
+## Rutas de Navegación Registradas (main.dart)
 
-| Ruta | Pantalla |
-|------|----------|
-| `/splash` | SplashScreen |
-| `/login` | LoginScreen |
-| `/registro` | RegistroScreen |
-| `/home` | HomeScreen |
-| `/perfil` | PerfilScreen |
-| `/eventos` | EventosScreen |
-| `/evento-detalle` | EventDetailScreen (arg: eventId String) |
-| `/rutas` | RutasScreen (arg: rutaInicial Map?) |
-| `/rutas-recomendadas` | RutasRecomendadasScreen |
-| `/talleres` | TalleresScreen |
-| `/comunidad` | ComunidadScreen |
-| `/grupos` | GruposScreen |
-| `/map-picker` | MapPickerScreen (arg: {initialPosition, initialSearchQuery}) |
+Estas son las rutas realmente registradas en el router de la app:
+
+| Ruta | Pantalla | Argumentos |
+|------|----------|-----------|
+| `/splash` | SplashScreen | — |
+| `/login` | LoginScreen | — |
+| `/registro` | RegistroScreen | — |
+| `/home` | HomeScreen | — |
+| `/perfil` | PerfilScreen | — |
+| `/eventos` | EventosScreen | — |
+| `/evento-detalle` | EventDetailScreen | `eventId` (String) |
+| `/rutas` | RutasScreen | `rutaInicial` (Map?) |
+| `/rutas-recomendadas` | RutasRecomendadasScreen | — |
+| `/talleres` | TalleresScreen | — |
+| `/comunidad` | ComunidadScreen | — |
+| `/grupos` | GruposScreen | — |
+| `/grupo-detalle` | DetalleGrupoScreen | `grupoId` (String) |
+| `/reset-password` | ResetPasswordScreen | — |
+| `/map-picker` | MapPickerScreen | `{initialPosition, initialSearchQuery}` |
+
+> **Nota:** `RouteConstants` centraliza algunas de estas rutas como constantes (principalmente `/splash`, `/login`, `/home`). Las pantallas de grupo y detalle de evento se navegan usando strings directos desde cada pantalla.

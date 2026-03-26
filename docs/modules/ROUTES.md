@@ -12,44 +12,29 @@ Permite a los usuarios crear, visualizar y gestionar rutas de motocicleta. Las r
 |---------|-----|
 | `lib/presentation/views/routes/rutas_screen.dart` | Mapa principal con rutas disponibles |
 | `lib/presentation/views/routes/saved_routes_screen.dart` | Rutas guardadas del usuario |
-| `lib/presentation/views/routes/create_route_screen.dart` | Formulario para crear ruta |
-| `lib/presentation/views/routes/route_detail_screen.dart` | Detalle de una ruta |
 | `lib/presentation/views/routes/map_picker_screen.dart` | Selector de ubicación en el mapa |
 | `lib/presentation/blocs/routes/routes_bloc.dart` | Estado de rutas disponibles |
 | `lib/presentation/blocs/routes/saved_routes/saved_routes_bloc.dart` | Estado de rutas guardadas |
-| `lib/data/models/route_model.dart` | Modelo de ruta |
 | `lib/data/repositories/route_repository.dart` | Repositorio |
 | `lib/data/services/api/route_api_service.dart` | Servicio Supabase |
 | `lib/domain/usecases/routes/` | Get, GetSaved, Save, Delete |
 
 ---
 
-## Modelo `RouteModel`
+## Datos de ruta (Map<String, dynamic>)
 
-```dart
-class RouteModel {
-  final String id;                          // NOT NULL
-  final String userId;                      // NOT NULL
-  final String nombreRuta;                  // NOT NULL
-  final String? descripcionRuta;
-  final DateTime fecha;                     // NOT NULL (alias: createdAt)
-  final List<LatLng> puntos;               // NOT NULL — trazado completo
-  final double? distanciaKm;
-  final int? duracionMinutos;
-  final String? imagenUrl;
-  final String? startPoint;
-  final String? endPoint;
-  final String? roadType;                   // tipo_via
-  final int? scenicValue;                   // valor_paisajistico 1-5
-  final List<Map<String, dynamic>>? waypoints; // puntos_interes
+Las rutas se representan como `Map<String, dynamic>` directamente desde la consulta Supabase. Campos relevantes:
 
-  // Getters de conveniencia
-  String get name => nombreRuta;
-  String? get description => descripcionRuta;
-  double? get distance => distanciaKm;
-  DateTime get createdAt => fecha;
-}
-```
+| Campo | Descripción |
+|-------|-------------|
+| id | UUID de la ruta |
+| usuario_id | ID del usuario creador |
+| nombre_ruta | Nombre de la ruta |
+| descripcion_ruta | Descripción opcional |
+| fecha | Timestamp de creación |
+| puntos | JSONB — array `[{lat, lng}, ...]` |
+| distancia_km | Distancia calculada |
+| duracion_minutos | Duración de la ruta |
 
 ---
 

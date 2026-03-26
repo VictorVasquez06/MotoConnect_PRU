@@ -61,10 +61,6 @@ class CommunityState extends Equatable {
   const CommunityState({
     this.status = CommunityStatus.initial,
     this.publicaciones = const [],
-    this.filteredPublicaciones = const [],
-    this.selectedPost,
-    this.filterQuery = '',
-    this.typeFilter,
     this.errorMessage,
   });
 
@@ -74,51 +70,22 @@ class CommunityState extends Equatable {
   /// Lista completa de publicaciones
   final List<PublicacionConAutor> publicaciones;
 
-  /// Lista de publicaciones filtradas
-  final List<PublicacionConAutor> filteredPublicaciones;
-
-  /// Publicación seleccionada (para detalle)
-  final PostModel? selectedPost;
-
-  /// Query de filtro actual
-  final String filterQuery;
-
-  /// Filtro por tipo (null = todos)
-  final String? typeFilter;
-
   /// Mensaje de error (si existe)
   final String? errorMessage;
 
   /// Publicaciones a mostrar
-  List<PublicacionConAutor> get displayPublicaciones {
-    if (filterQuery.isEmpty && typeFilter == null) {
-      return publicaciones;
-    }
-    return filteredPublicaciones;
-  }
+  List<PublicacionConAutor> get displayPublicaciones => publicaciones;
 
   /// Crea una copia del estado con los campos modificados
   CommunityState copyWith({
     CommunityStatus? status,
     List<PublicacionConAutor>? publicaciones,
-    List<PublicacionConAutor>? filteredPublicaciones,
-    PostModel? selectedPost,
-    String? filterQuery,
-    String? typeFilter,
     String? errorMessage,
     bool clearError = false,
-    bool clearSelectedPost = false,
-    bool clearTypeFilter = false,
   }) {
     return CommunityState(
       status: status ?? this.status,
       publicaciones: publicaciones ?? this.publicaciones,
-      filteredPublicaciones:
-          filteredPublicaciones ?? this.filteredPublicaciones,
-      selectedPost:
-          clearSelectedPost ? null : (selectedPost ?? this.selectedPost),
-      filterQuery: filterQuery ?? this.filterQuery,
-      typeFilter: clearTypeFilter ? null : (typeFilter ?? this.typeFilter),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -127,10 +94,6 @@ class CommunityState extends Equatable {
   List<Object?> get props => [
         status,
         publicaciones,
-        filteredPublicaciones,
-        selectedPost,
-        filterQuery,
-        typeFilter,
         errorMessage,
       ];
 }

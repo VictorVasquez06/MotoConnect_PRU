@@ -50,22 +50,7 @@ class ProfileSaveRequested extends ProfileEvent {
   const ProfileSaveRequested();
 }
 
-/// Eliminar cuenta
-class ProfileDeleteRequested extends ProfileEvent {
-  const ProfileDeleteRequested();
-}
-
-/// Refrescar datos del perfil
-class ProfileRefreshRequested extends ProfileEvent {
-  const ProfileRefreshRequested();
-}
-
 /// Limpiar mensaje de error
 class ProfileErrorCleared extends ProfileEvent {
   const ProfileErrorCleared();
-}
-
-/// Descartar cambios no guardados
-class ProfileChangesDiscarded extends ProfileEvent {
-  const ProfileChangesDiscarded();
 }

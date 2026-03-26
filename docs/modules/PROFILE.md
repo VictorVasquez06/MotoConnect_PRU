@@ -1,96 +1,95 @@
-# Profile Module
+# Módulo de Perfil
 
-**Screens**: `lib/presentation/views/profile/profile_screen.dart`, `lib/presentation/views/profile/edit_profile_screen.dart`
+**Pantalla**: `lib/presentation/views/profile/profile_screen.dart`
 **BLoC**: `ProfileBloc`
-**Storage**: `avatars` bucket (Supabase Storage)
-**Table**: `usuarios`
+**Storage**: bucket `avatars` (Supabase Storage)
+**Tabla**: `usuarios`
 
 ---
 
 ## UserModel
 
-**Location**: `lib/data/models/user_model.dart`
+**Ubicación**: `lib/data/models/user_model.dart`
 
-The UserModel maps directly to the `usuarios` table. The `color_mapa` field that existed in earlier versions was removed in migration `remove_color_mapa` (2026-03-15) and is not present in the model or table.
+UserModel mapea directamente la tabla `usuarios`. El campo `color_mapa` que existía en versiones anteriores fue eliminado en la migración `remove_color_mapa` (2026-03-15) y no está presente en el modelo ni en la tabla.
 
-| Field | Type | Source Column | Purpose |
-|-------|------|--------------|---------|
-| id | String | usuarios.id | User UUID, matches auth.users.id |
-| email | String | usuarios.correo | User email address |
-| nombre | String? | usuarios.nombre | Full name |
-| apodo | String? | usuarios.apodo | Display nickname |
-| modeloMoto | String? | usuarios.modelo_moto | Motorcycle model |
-| fotoPerfilUrl | String? | usuarios.foto_perfil_url | Profile photo URL (avatars bucket) |
+| Campo | Tipo | Columna Fuente | Propósito |
+|-------|------|----------------|-----------|
+| id | String | usuarios.id | UUID del usuario, coincide con auth.users.id |
+| email | String | usuarios.correo | Correo electrónico del usuario |
+| nombre | String? | usuarios.nombre | Nombre completo |
+| apodo | String? | usuarios.apodo | Apodo visible |
+| modeloMoto | String? | usuarios.modelo_moto | Modelo de la moto |
+| fotoPerfilUrl | String? | usuarios.foto_perfil_url | URL de foto de perfil (bucket avatars) |
 
-Model uses const constructor, `fromJson`, `toJson`, and `copyWith`.
+El modelo usa constructor const, `fromJson`, `toJson` y `copyWith`.
 
 ---
 
 ## ProfileBloc
 
-Manages loading and updating the user profile.
+Gestiona la carga y actualización del perfil del usuario.
 
-### Events
+### Eventos
 
-| Event | Purpose |
-|-------|---------|
-| LoadProfile | Fetches the current user's `usuarios` record from Supabase |
-| UpdateProfile | Updates nombre, apodo, modeloMoto fields |
-| UpdateProfilePhoto | Uploads a new photo to the `avatars` bucket and updates `foto_perfil_url` |
+| Evento | Propósito |
+|--------|-----------|
+| ProfileLoadRequested | Obtiene el registro `usuarios` del usuario actual desde Supabase |
+| ProfileNameChanged | Actualiza el campo nombre en el estado |
+| ProfileNicknameChanged | Actualiza el campo apodo en el estado |
+| ProfileMotoModelChanged | Actualiza el campo modeloMoto en el estado |
+| ProfileSaveRequested | Hace upsert de los campos actualizados en Supabase |
+| ProfileErrorCleared | Limpia el mensaje de error del estado |
 
-### States
+### Estados (enum ProfileStatus)
 
-| State | Meaning |
-|-------|---------|
-| ProfileInitial | No load started |
-| ProfileLoading | Fetch or update in progress |
-| ProfileLoaded | Profile data available, carries `UserModel` |
-| ProfileUpdated | Update successfully saved |
-| ProfileError | Error with message |
-
----
-
-## Photo Upload Flow
-
-1. User selects image via `image_picker` (gallery or camera).
-2. `UpdateProfilePhoto` event dispatched to `ProfileBloc`.
-3. Image uploaded to `avatars` bucket with path `{userId}/avatar.jpg` (overwrites previous).
-4. Public URL retrieved from Supabase Storage.
-5. `usuarios.foto_perfil_url` updated with new URL.
-6. `ProfileLoaded` state emitted with updated `UserModel`.
-
-The `avatars` bucket is configured with public read access — no signed URLs required for display.
+| Status | Significado |
+|--------|-------------|
+| initial | Sin carga iniciada |
+| loading | Consulta en progreso |
+| loaded | Datos de perfil disponibles |
+| saving | Guardado en progreso |
+| saved | Actualización guardada exitosamente |
+| error | Error con mensaje |
 
 ---
 
-## App Version Display
+## Flujo de Subida de Foto
 
-`profile_screen.dart` uses `package_info_plus` to read and display the current app version (e.g., `1.2.1`). This is shown in the profile screen UI as a static informational label. The version comes from `pubspec.yaml` (`version: 1.2.1+1`).
+1. El usuario presiona el ícono de cámara sobre el avatar.
+2. `_mostrarOpcionesFoto` muestra un bottom sheet (cámara / galería / eliminar).
+3. La imagen se sube al bucket `avatars` con la ruta `{userId}/avatar.jpg` (sobrescribe la anterior).
+4. Se obtiene la URL pública desde Supabase Storage.
+5. `usuarios.foto_perfil_url` se actualiza con la nueva URL.
+
+El bucket `avatars` está configurado con acceso de lectura público — no se requieren URLs firmadas para mostrar la foto.
+
+---
+
+## Visualización de Versión de la App
+
+`profile_screen.dart` usa `package_info_plus` para leer y mostrar la versión actual de la app (ej. `1.2.1`). Se muestra en la UI de perfil como una etiqueta informativa estática. La versión proviene de `pubspec.yaml` (`version: 1.2.1+1`).
 
 ---
 
 ## RLS
 
-The `usuarios` table has the following policies relevant to profile editing:
+La tabla `usuarios` tiene las siguientes políticas relevantes para la edición de perfil:
 
-| Operation | Condition |
+| Operación | Condición |
 |-----------|-----------|
-| SELECT | `true` — any authenticated user can read any profile |
-| UPDATE | `id = auth.uid()` — users can only update their own record |
+| SELECT | `true` — cualquier usuario autenticado puede leer cualquier perfil |
+| UPDATE | `id = auth.uid()` — los usuarios solo pueden actualizar su propio registro |
 
-Users cannot modify another user's profile. The Supabase client enforces this via RLS; no application-level guard is required for the basic case.
+Los usuarios no pueden modificar el perfil de otro usuario. Supabase hace cumplir esto via RLS; no se requiere ninguna guardia a nivel de aplicación para el caso básico.
 
 ---
 
-## Profile Screen Features
+## Funcionalidades de la Pantalla de Perfil
 
-- Displays: avatar photo, nombre, apodo, modeloMoto.
-- Shows app version (from `package_info_plus`).
-- Navigates to `edit_profile_screen.dart` for editing.
-- Provides access to theme toggle (light/dark) via ThemeCubit.
-
-## Edit Profile Screen Features
-
-- Editable fields: nombre, apodo, modeloMoto.
-- Photo selection and upload.
-- Save dispatches `UpdateProfile` or `UpdateProfilePhoto` events to `ProfileBloc`.
+- Muestra y edita inline: nombre, apodo, modeloMoto (sin pantalla de edición separada).
+- Foto de avatar: presionar ícono de cámara → cámara / galería / eliminar.
+- Muestra correo (solo lectura).
+- Muestra versión de la app (desde `package_info_plus`).
+- Provee acceso al selector de tema (claro/oscuro/sistema) via ThemeCubit.
+- Botón de cerrar sesión.

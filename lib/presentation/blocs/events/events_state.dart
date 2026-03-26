@@ -13,12 +13,6 @@ enum EventsStatus {
 
   /// Error al cargar eventos
   error,
-
-  /// Cargando detalle de evento
-  loadingDetail,
-
-  /// Registrándose/cancelando registro
-  processing,
 }
 
 /// Estado del EventsBloc
@@ -28,7 +22,6 @@ class EventsState extends Equatable {
   const EventsState({
     this.status = EventsStatus.initial,
     this.events = const [],
-    this.selectedEvent,
     this.errorMessage,
   });
 
@@ -38,9 +31,6 @@ class EventsState extends Equatable {
   /// Lista de eventos
   final List<Event> events;
 
-  /// Evento seleccionado (para detalle)
-  final Event? selectedEvent;
-
   /// Mensaje de error (si existe)
   final String? errorMessage;
 
@@ -48,20 +38,16 @@ class EventsState extends Equatable {
   EventsState copyWith({
     EventsStatus? status,
     List<Event>? events,
-    Event? selectedEvent,
     String? errorMessage,
     bool clearError = false,
-    bool clearSelectedEvent = false,
   }) {
     return EventsState(
       status: status ?? this.status,
       events: events ?? this.events,
-      selectedEvent:
-          clearSelectedEvent ? null : (selectedEvent ?? this.selectedEvent),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 
   @override
-  List<Object?> get props => [status, events, selectedEvent, errorMessage];
+  List<Object?> get props => [status, events, errorMessage];
 }

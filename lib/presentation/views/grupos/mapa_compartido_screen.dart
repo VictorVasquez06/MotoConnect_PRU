@@ -107,8 +107,6 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   /// Distancia en metros al destino final (solo en último paso, para auto-llegada y botón "Ya llegué")
   double? _distanceToDestinationMeters;
 
-  LatLng? _lastNavLocation;
-
   /// Distancia total restante hasta el destino (metros)
   double _remainingDistanceMeters = 0;
 
@@ -121,6 +119,9 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
   /// Segundos fuera de ruta antes de recalcular automáticamente
   /// Alineado con NavigationBloc (Rutas) = 3 segundos
   static const int _offRouteTriggerSeconds = 3;
+
+  /// Evita recalculaciones concurrentes: true mientras una está en progreso
+  bool _isRecalculating = false;
 
   // ── Voice announcement state ──────────────────────────────────────────
   bool _voiceProximity200Fired = false;
@@ -2671,18 +2672,23 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
           _remainingDurationSeconds = totalDur;
           _distanceToNextStepMeters = null;
           _offRouteSince = null;
+          _isRecalculating = false;
         });
 
         // Inicializar navegación por voz si hay pasos
         if (steps.isNotEmpty && _estaAprobado) {
+          // Cancelar suscripción anterior antes de crear una nueva
+          _navigationLocationSubscription?.cancel();
           _iniciarNavegacionPorVoz();
         }
 
         debugPrint('✅ Polyline, marcador y navegación por voz configurados');
       } else {
+        _isRecalculating = false;
         debugPrint('⚠️ Google Directions no encontró rutas');
       }
     } catch (e, stackTrace) {
+      _isRecalculating = false;
       debugPrint('❌ Error al calcular polyline: $e');
       debugPrint('Stack trace: $stackTrace');
       rethrow; // Re-lanzar para que el retry lo capture
@@ -3043,8 +3049,6 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
               _completePolylinePoints,
             )
             : rawLocation;
-    _lastNavLocation = navLocation;
-
     // ── Cámara orientada (solo cuando hay ruta activa) ───────────────────
     _actualizarCamaraNavegacion(navLocation, speedKmh, heading);
 
@@ -3100,26 +3104,32 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     final remainingPolyline = _calcularPolylineRestante(navLocation);
 
     // ── Detección de salida de ruta ───────────────────────────────────────
-    final offRoute = _navTrackingService.isOffRoute(
-      currentLocation: navLocation,
-      currentStep: currentStep,
-    );
+    // Usar rawLocation (posición GPS real) para detectar desvío.
+    // navLocation ya fue ajustada a la polyline mediante snap, por lo que
+    // siempre está "en ruta" y nunca dispararía el recálculo.
+    if (!_isRecalculating) {
+      final offRoute = _navTrackingService.isOffRoute(
+        currentLocation: rawLocation,
+        currentStep: currentStep,
+      );
 
-    if (offRoute) {
-      _offRouteSince ??= DateTime.now();
-      final offSeconds = DateTime.now().difference(_offRouteSince!).inSeconds;
-      if (offSeconds >= _offRouteTriggerSeconds && _rutaCompartida != null) {
+      if (offRoute) {
+        _offRouteSince ??= DateTime.now();
+        final offSeconds = DateTime.now().difference(_offRouteSince!).inSeconds;
+        if (offSeconds >= _offRouteTriggerSeconds && _rutaCompartida != null) {
+          _offRouteSince = null;
+          _isRecalculating = true;
+          _voiceProximity200Fired = false;
+          _voiceProximity50Fired = false;
+          _voiceService.announceRecalculating();
+          final lat = _rutaCompartida!['destino_lat'] as double;
+          final lng = _rutaCompartida!['destino_lng'] as double;
+          _calcularPolylineHaciaDestinoConRetry(lat, lng);
+          return;
+        }
+      } else {
         _offRouteSince = null;
-        _voiceProximity200Fired = false;
-        _voiceProximity50Fired = false;
-        _voiceService.announceRecalculating();
-        final lat = _rutaCompartida!['destino_lat'] as double;
-        final lng = _rutaCompartida!['destino_lng'] as double;
-        _calcularPolylineHaciaDestinoConRetry(lat, lng);
-        return;
       }
-    } else {
-      _offRouteSince = null;
     }
 
     // ── setState con todas las actualizaciones ────────────────────────────
@@ -3281,6 +3291,7 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
     _navigationLocationSubscription?.cancel();
     _navigationLocationSubscription = null;
     _offRouteSince = null;
+    _isRecalculating = false;
 
     _voiceService.stop();
 
@@ -3292,7 +3303,6 @@ class _MapaCompartidoScreenState extends State<MapaCompartidoScreen>
       _remainingDistanceMeters = 0;
       _remainingDurationSeconds = 0;
     });
-    _lastNavLocation = null;
 
     debugPrint('✅ Navegación por voz detenida');
   }

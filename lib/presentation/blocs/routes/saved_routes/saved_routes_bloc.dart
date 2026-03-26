@@ -14,16 +14,12 @@ part 'saved_routes_state.dart';
 /// - Cargar rutas guardadas del usuario
 /// - Eliminar rutas
 /// - Compartir rutas en la comunidad
-/// - Filtrar rutas por búsqueda
 class SavedRoutesBloc extends Bloc<SavedRoutesEvent, SavedRoutesState> {
   SavedRoutesBloc() : super(const SavedRoutesState()) {
     on<SavedRoutesLoadRequested>(_onLoadRequested);
     on<SavedRoutesRefreshRequested>(_onRefreshRequested);
     on<SavedRouteDeleteRequested>(_onDeleteRequested);
     on<SavedRouteShareRequested>(_onShareRequested);
-    on<SavedRouteDetailLoadRequested>(_onDetailLoadRequested);
-    on<SavedRoutesFilterChanged>(_onFilterChanged);
-    on<SavedRouteSelectionCleared>(_onSelectionCleared);
     on<SavedRoutesErrorCleared>(_onErrorCleared);
   }
 
@@ -44,7 +40,6 @@ class SavedRoutesBloc extends Bloc<SavedRoutesEvent, SavedRoutesState> {
         emit(state.copyWith(
           status: SavedRoutesStatus.loaded,
           routes: [],
-          filteredRoutes: [],
         ));
         return;
       }
@@ -60,7 +55,6 @@ class SavedRoutesBloc extends Bloc<SavedRoutesEvent, SavedRoutesState> {
       emit(state.copyWith(
         status: SavedRoutesStatus.loaded,
         routes: routes,
-        filteredRoutes: _filterRoutes(routes, state.filterQuery),
         clearError: true,
       ));
     } catch (e) {
@@ -101,7 +95,6 @@ class SavedRoutesBloc extends Bloc<SavedRoutesEvent, SavedRoutesState> {
       emit(state.copyWith(
         status: SavedRoutesStatus.deleted,
         routes: updatedRoutes,
-        filteredRoutes: _filterRoutes(updatedRoutes, state.filterQuery),
         clearError: true,
       ));
 
@@ -169,76 +162,11 @@ class SavedRoutesBloc extends Bloc<SavedRoutesEvent, SavedRoutesState> {
     }
   }
 
-  /// Carga los detalles de una ruta
-  Future<void> _onDetailLoadRequested(
-    SavedRouteDetailLoadRequested event,
-    Emitter<SavedRoutesState> emit,
-  ) async {
-    emit(state.copyWith(status: SavedRoutesStatus.loading));
-
-    try {
-      final response = await _supabase
-          .from('rutas_realizadas')
-          .select()
-          .eq('id', event.routeId)
-          .single();
-
-      emit(state.copyWith(
-        status: SavedRoutesStatus.loaded,
-        selectedRoute: response,
-        clearError: true,
-      ));
-    } catch (e) {
-      emit(state.copyWith(
-        status: SavedRoutesStatus.error,
-        errorMessage: 'Error al cargar detalles de la ruta: ${e.toString()}',
-      ));
-      debugPrint('Error en SavedRoutesBloc._onDetailLoadRequested: $e');
-    }
-  }
-
-  /// Filtra las rutas por query
-  void _onFilterChanged(
-    SavedRoutesFilterChanged event,
-    Emitter<SavedRoutesState> emit,
-  ) {
-    emit(state.copyWith(
-      filterQuery: event.query,
-      filteredRoutes: _filterRoutes(state.routes, event.query),
-    ));
-  }
-
-  /// Limpia la selección de ruta
-  void _onSelectionCleared(
-    SavedRouteSelectionCleared event,
-    Emitter<SavedRoutesState> emit,
-  ) {
-    emit(state.copyWith(clearSelectedRoute: true));
-  }
-
   /// Limpia el mensaje de error
   void _onErrorCleared(
     SavedRoutesErrorCleared event,
     Emitter<SavedRoutesState> emit,
   ) {
     emit(state.copyWith(clearError: true));
-  }
-
-  /// Filtra rutas por nombre o descripción
-  List<Map<String, dynamic>> _filterRoutes(
-    List<Map<String, dynamic>> routes,
-    String query,
-  ) {
-    if (query.trim().isEmpty) {
-      return routes;
-    }
-
-    final queryLower = query.toLowerCase();
-    return routes.where((ruta) {
-      final nombre = (ruta['nombre_ruta'] as String?)?.toLowerCase() ?? '';
-      final descripcion =
-          (ruta['descripcion_ruta'] as String?)?.toLowerCase() ?? '';
-      return nombre.contains(queryLower) || descripcion.contains(queryLower);
-    }).toList();
   }
 }

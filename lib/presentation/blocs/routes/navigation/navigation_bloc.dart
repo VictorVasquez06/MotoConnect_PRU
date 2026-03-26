@@ -11,8 +11,6 @@ import '../../../../data/models/navigation_step.dart';
 import '../../../../data/services/navigation/navigation_tracking_service.dart';
 import '../../../../domain/usecases/navigation/start_navigation_usecase.dart';
 import '../../../../domain/usecases/navigation/update_navigation_progress_usecase.dart';
-import '../../../../domain/usecases/navigation/pause_navigation_usecase.dart';
-import '../../../../domain/usecases/navigation/resume_navigation_usecase.dart';
 import '../../../../domain/usecases/navigation/end_navigation_usecase.dart';
 import '../../../../domain/usecases/navigation/recalculate_route_usecase.dart';
 import '../../../../services/location_tracking_service.dart';
@@ -26,8 +24,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
   NavigationBloc({
     required StartNavigationUseCase startNavigationUseCase,
     required UpdateNavigationProgressUseCase updateProgressUseCase,
-    required PauseNavigationUseCase pauseNavigationUseCase,
-    required ResumeNavigationUseCase resumeNavigationUseCase,
     required EndNavigationUseCase endNavigationUseCase,
     required RecalculateRouteUseCase recalculateRouteUseCase,
     required LocationTrackingService locationService,
@@ -35,16 +31,12 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     required NavigationTrackingService trackingService,
   })  : _startNavigationUseCase = startNavigationUseCase,
         _updateProgressUseCase = updateProgressUseCase,
-        _pauseNavigationUseCase = pauseNavigationUseCase,
-        _resumeNavigationUseCase = resumeNavigationUseCase,
         _endNavigationUseCase = endNavigationUseCase,
         _recalculateRouteUseCase = recalculateRouteUseCase,
         _voiceService = voiceService,
         _trackingService = trackingService,
         super(const NavigationState()) {
     on<NavigationStartRequested>(_onStartRequested);
-    on<NavigationPauseRequested>(_onPauseRequested);
-    on<NavigationResumeRequested>(_onResumeRequested);
     on<NavigationEndRequested>(_onEndRequested);
     on<NavigationRecalculateRequested>(_onRecalculateRequested);
     on<NavigationSaveRouteRequested>(_onSaveRouteRequested);
@@ -59,8 +51,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
 
   final StartNavigationUseCase _startNavigationUseCase;
   final UpdateNavigationProgressUseCase _updateProgressUseCase;
-  final PauseNavigationUseCase _pauseNavigationUseCase;
-  final ResumeNavigationUseCase _resumeNavigationUseCase;
   final EndNavigationUseCase _endNavigationUseCase;
   final RecalculateRouteUseCase _recalculateRouteUseCase;
   final NavigationVoiceService _voiceService;
@@ -151,37 +141,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
         errorMessage: 'Error al iniciar navegación: ${e.toString()}',
       ));
       debugPrint('Error en NavigationBloc._onStartRequested: $e');
-    }
-  }
-
-  Future<void> _onPauseRequested(
-    NavigationPauseRequested event,
-    Emitter<NavigationState> emit,
-  ) async {
-    if (state.currentSession == null || !state.isNavigating) return;
-
-    try {
-      await _pauseNavigationUseCase.execute(state.currentSession!.id);
-      emit(state.copyWith(status: NavigationStatus.paused));
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Error al pausar: ${e.toString()}'));
-      debugPrint('Error en NavigationBloc._onPauseRequested: $e');
-    }
-  }
-
-  Future<void> _onResumeRequested(
-    NavigationResumeRequested event,
-    Emitter<NavigationState> emit,
-  ) async {
-    if (state.currentSession == null || !state.isPaused) return;
-
-    try {
-      await _resumeNavigationUseCase.execute(state.currentSession!.id);
-      _offRouteSince = null;
-      emit(state.copyWith(status: NavigationStatus.navigating));
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Error al reanudar: ${e.toString()}'));
-      debugPrint('Error en NavigationBloc._onResumeRequested: $e');
     }
   }
 

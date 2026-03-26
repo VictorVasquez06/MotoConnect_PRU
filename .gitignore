@@ -65,8 +65,8 @@ analyze_result.txt
 # ==============================
 Imagenespruebas/
 Planes/
+MANUAL_USUARIO_MotoConnect_v1.2.1.md
 
-# ==============================
 # 🔐 VARIABLES SENSIBLES
 # ==============================
 .env

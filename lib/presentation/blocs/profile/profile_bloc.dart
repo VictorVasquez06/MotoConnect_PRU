@@ -23,10 +23,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<ProfileMotoModelChanged>(_onMotoModelChanged);
     on<ProfileNicknameChanged>(_onNicknameChanged);
     on<ProfileSaveRequested>(_onSaveRequested);
-    on<ProfileDeleteRequested>(_onDeleteRequested);
-    on<ProfileRefreshRequested>(_onRefreshRequested);
     on<ProfileErrorCleared>(_onErrorCleared);
-    on<ProfileChangesDiscarded>(_onChangesDiscarded);
   }
 
   // Getter para evaluación perezosa de Supabase
@@ -71,7 +68,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
           nombre: respuesta['nombre'] ?? '',
           modeloMoto: respuesta['modelo_moto'] ?? '',
           apodo: respuesta['apodo'] ?? '',
-          hasUnsavedChanges: false,
           clearError: true,
         ));
       }
@@ -112,7 +108,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
         nombre: nombre,
         modeloMoto: '',
         apodo: '',
-        hasUnsavedChanges: false,
         clearError: true,
       ));
 
@@ -127,7 +122,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
         nombre: supabaseUser.userMetadata?['nombre'] as String? ?? 'Usuario',
         modeloMoto: '',
         apodo: '',
-        hasUnsavedChanges: false,
       ));
     }
   }
@@ -139,7 +133,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   ) {
     emit(state.copyWith(
       nombre: event.name,
-      hasUnsavedChanges: true,
       clearError: true,
     ));
   }
@@ -151,7 +144,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   ) {
     emit(state.copyWith(
       modeloMoto: event.motoModel,
-      hasUnsavedChanges: true,
       clearError: true,
     ));
   }
@@ -163,7 +155,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   ) {
     emit(state.copyWith(
       apodo: event.nickname,
-      hasUnsavedChanges: true,
       clearError: true,
     ));
   }
@@ -204,7 +195,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
 
       emit(state.copyWith(
         status: ProfileStatus.saved,
-        hasUnsavedChanges: false,
         clearError: true,
       ));
 
@@ -220,45 +210,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     }
   }
 
-  /// Elimina la cuenta del usuario
-  Future<void> _onDeleteRequested(
-    ProfileDeleteRequested event,
-    Emitter<ProfileState> emit,
-  ) async {
-    if (state.userId == null) {
-      emit(state.copyWith(
-        errorMessage: 'Error: No se pudo identificar al usuario',
-      ));
-      return;
-    }
-
-    emit(state.copyWith(status: ProfileStatus.loading));
-
-    try {
-      // Eliminar los datos del usuario de la tabla usuarios
-      await _supabase.from('usuarios').delete().eq('id', state.userId!);
-
-      emit(state.copyWith(
-        status: ProfileStatus.deleted,
-        clearError: true,
-      ));
-    } catch (e) {
-      emit(state.copyWith(
-        status: ProfileStatus.error,
-        errorMessage: 'Error al eliminar cuenta: ${e.toString()}',
-      ));
-      debugPrint('Error en ProfileBloc._onDeleteRequested: $e');
-    }
-  }
-
-  /// Refresca los datos del perfil
-  Future<void> _onRefreshRequested(
-    ProfileRefreshRequested event,
-    Emitter<ProfileState> emit,
-  ) async {
-    await _onLoadRequested(const ProfileLoadRequested(), emit);
-  }
-
   /// Limpia el mensaje de error
   void _onErrorCleared(
     ProfileErrorCleared event,
@@ -267,11 +218,4 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     emit(state.copyWith(clearError: true));
   }
 
-  /// Descarta los cambios y recarga los datos
-  Future<void> _onChangesDiscarded(
-    ProfileChangesDiscarded event,
-    Emitter<ProfileState> emit,
-  ) async {
-    await _onLoadRequested(const ProfileLoadRequested(), emit);
-  }
 }

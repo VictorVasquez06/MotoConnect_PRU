@@ -11,40 +11,7 @@ Feed social donde los motociclistas comparten experiencias, fotos, videos y refe
 | Archivo | Rol |
 |---------|-----|
 | `lib/presentation/views/community/community_screen.dart` | Feed principal con lista de posts |
-| `lib/presentation/views/community/create_post_screen.dart` | Crear nuevo post |
-| `lib/presentation/views/community/post_detail_screen.dart` | Detalle de un post |
 | `lib/presentation/blocs/community/community_bloc.dart` | Estado del módulo |
-| `lib/data/models/post_model.dart` | Modelo de post |
-| `lib/data/repositories/post_repository.dart` | Repositorio |
-| `lib/data/services/api/post_api_service.dart` | Servicio Supabase |
-| `lib/domain/usecases/community/get_posts_usecase.dart` | Obtener feed |
-| `lib/domain/usecases/community/create_post_usecase.dart` | Crear publicación |
-
----
-
-## Modelo `PostModel`
-
-```dart
-class PostModel {
-  final String id;
-  final String usuarioId;
-  final String? contenido;
-  final String? titulo;
-  final String tipo;           // 'texto' | 'imagen' | 'video' | 'ruta_compartida' | 'evento_compartido' | 'taller_compartido'
-  final String? mediaUrl;      // URL de imagen o video en Storage (bucket 'posts')
-  final String? imagenUrl;     // Campo histórico (alias de mediaUrl en algunos contextos)
-  final String? categoria;
-  final String? referenciaRutaId;
-  final String? referenciaEventoId;
-  final String? referenciaTallerId;
-  final int likesCount;
-  final int comentariosCount;
-  final DateTime fecha;
-  // Datos del autor (del JOIN con usuarios)
-  final String? autorNombre;
-  final String? autorFotoUrl;
-}
-```
 
 ---
 
@@ -74,37 +41,25 @@ Los archivos de posts (imágenes y videos) se suben al bucket `posts` de Supabas
 
 ---
 
-## Casos de Uso
-
-### `GetPostsUseCase`
-- `execute({limit, offset})` — feed paginado con datos del autor
-- Paginación: `ApiConstants.postsPerPage = 10`
-
-### `CreatePostUseCase`
-- Valida que haya contenido o media
-- Sube imagen/video a Storage si aplica
-- Inserta en `comentarios_comunidad`
-
----
-
 ## Estado del BLoC (`CommunityBloc`)
 
 ```dart
-enum CommunityStatus { initial, loading, loaded, error }
+enum CommunityStatus { initial, loading, loaded, posting, posted, deleted, error }
 
 class CommunityState {
   final CommunityStatus status;
-  final List<PostModel> posts;
-  final bool hasMore;         // para paginación infinita
+  final List<PublicacionConAutor> publicaciones;
   final String? errorMessage;
 }
 
-// Eventos principales
-class CommunityPostsLoadRequested extends CommunityEvent {}
-class CommunityPostsRefreshRequested extends CommunityEvent {}
-class CommunityPostCreateRequested extends CommunityEvent { final PostModel post; }
-class CommunityPostUpdateRequested extends CommunityEvent { final String postId; final String contenido; }
+// Eventos activos
+class CommunityLoadRequested extends CommunityEvent {}
+class CommunityRefreshRequested extends CommunityEvent {}
+class CommunityTextPostRequested extends CommunityEvent { final String content; }
+class CommunityMediaPostRequested extends CommunityEvent { /* content, mediaUrl, tipo */ }
+class CommunityPostEditRequested extends CommunityEvent { final String postId; final String newContent; }
 class CommunityPostDeleteRequested extends CommunityEvent { final String postId; }
+class CommunityErrorCleared extends CommunityEvent {}
 ```
 
 ---
@@ -113,8 +68,4 @@ class CommunityPostDeleteRequested extends CommunityEvent { final String postId;
 
 La edición de posts usa un `StatefulWidget` (`_EditarPublicacionDialog`) que es dueño del `TextEditingController` para evitar el error de assertion `_dependents.isEmpty` que ocurre cuando el controller se dispone externamente mientras el diálogo aún cierra con animación.
 
----
 
-## Likes y Comentarios
-
-Los contadores `likes_count` y `comentarios_count` existen en la BD pero la funcionalidad completa de likes y comentarios está **pendiente de implementación**. No hay tablas separadas de likes/comentarios activas actualmente — el conteo se incrementa/decrementa manualmente cuando la funcionalidad sea implementada.

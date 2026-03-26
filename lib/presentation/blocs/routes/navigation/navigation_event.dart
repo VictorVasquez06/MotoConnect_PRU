@@ -28,16 +28,6 @@ class NavigationStartRequested extends NavigationEvent {
   List<Object?> get props => [destination, destinationName, sesionGrupalId, mode];
 }
 
-/// Pausar navegación
-class NavigationPauseRequested extends NavigationEvent {
-  const NavigationPauseRequested();
-}
-
-/// Reanudar navegación
-class NavigationResumeRequested extends NavigationEvent {
-  const NavigationResumeRequested();
-}
-
 /// Finalizar navegación
 class NavigationEndRequested extends NavigationEvent {
   const NavigationEndRequested({this.completed = false});

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../data/models/post_model.dart';
 import '../../../core/config/supabase_config.dart';
 
 part 'community_event.dart';
@@ -14,21 +13,13 @@ part 'community_state.dart';
 /// Es responsable de:
 /// - Cargar publicaciones de la comunidad
 /// - Crear nuevas publicaciones
-/// - Manejar likes, comentarios
 /// - Cachear nombres de usuarios
 class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
   CommunityBloc() : super(const CommunityState()) {
     on<CommunityLoadRequested>(_onLoadRequested);
     on<CommunityRefreshRequested>(_onRefreshRequested);
     on<CommunityTextPostRequested>(_onTextPostRequested);
-    on<CommunityPostCreateRequested>(_onPostCreateRequested);
-    on<CommunityPostDetailLoadRequested>(_onPostDetailLoadRequested);
-    on<CommunityPostLikeToggled>(_onPostLikeToggled);
-    on<CommunityPostSaveToggled>(_onPostSaveToggled);
-    on<CommunityCommentAdded>(_onCommentAdded);
     on<CommunityPostDeleteRequested>(_onPostDeleteRequested);
-    on<CommunityFilterChanged>(_onFilterChanged);
-    on<CommunityTypeFilterChanged>(_onTypeFilterChanged);
     on<CommunityErrorCleared>(_onErrorCleared);
     on<CommunityMediaPostRequested>(_onMediaPostRequested);
     on<CommunityPostEditRequested>(_onPostEditRequested);
@@ -136,8 +127,6 @@ class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
       emit(state.copyWith(
         status: CommunityStatus.loaded,
         publicaciones: tempLista,
-        filteredPublicaciones:
-            _filterPublicaciones(tempLista, state.filterQuery, state.typeFilter),
         clearError: true,
       ));
     } catch (e) {
@@ -197,149 +186,6 @@ class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
     }
   }
 
-  /// Crea una publicación con todos los campos
-  Future<void> _onPostCreateRequested(
-    CommunityPostCreateRequested event,
-    Emitter<CommunityState> emit,
-  ) async {
-    final currentUser = _supabase.auth.currentUser;
-
-    if (currentUser == null) {
-      emit(state.copyWith(errorMessage: 'Debes iniciar sesión para publicar'));
-      return;
-    }
-
-    emit(state.copyWith(status: CommunityStatus.posting));
-
-    try {
-      await _supabase.from('comentarios_comunidad').insert({
-        'usuario_id': currentUser.id,
-        'contenido': event.postData['content'],
-        'tipo': 'texto',
-        'categoria': event.postData['category'],
-        'titulo': event.postData['title'],
-        'es_anonimo': event.postData['is_anonymous'] ?? false,
-        'fecha': DateTime.now().toIso8601String(),
-      });
-
-      emit(state.copyWith(status: CommunityStatus.posted));
-
-      // Recargar publicaciones
-      add(const CommunityLoadRequested());
-    } catch (e) {
-      emit(state.copyWith(
-        status: CommunityStatus.error,
-        errorMessage: 'Error al crear publicación: ${e.toString()}',
-      ));
-      debugPrint('Error en CommunityBloc._onPostCreateRequested: $e');
-    }
-  }
-
-  /// Carga el detalle de una publicación
-  Future<void> _onPostDetailLoadRequested(
-    CommunityPostDetailLoadRequested event,
-    Emitter<CommunityState> emit,
-  ) async {
-    emit(state.copyWith(status: CommunityStatus.loading));
-
-    try {
-      final publicacionData = await _supabase
-          .from('comentarios_comunidad')
-          .select()
-          .eq('id', event.postId)
-          .single();
-
-      String? nombreAutor;
-      final autorId = publicacionData['usuario_id'] as String?;
-      if (autorId != null) {
-        final datosAutor = await _obtenerDatosUsuario(autorId);
-        nombreAutor = datosAutor['nombre'];
-      }
-
-      final selectedPost = PostModel.fromJson({
-        'id': publicacionData['id'],
-        'usuario_id': publicacionData['usuario_id'],
-        'nombre_usuario': nombreAutor,
-        'contenido': publicacionData['contenido'],
-        'tipo': publicacionData['tipo'] ?? 'texto',
-        'fecha': publicacionData['fecha'],
-        'categoria': publicacionData['categoria'],
-        'titulo': publicacionData['titulo'],
-        'likes_count': 0,
-        'comments_count': 0,
-        'is_liked': false,
-        'is_saved': false,
-      });
-
-      emit(state.copyWith(
-        status: CommunityStatus.loaded,
-        selectedPost: selectedPost,
-        clearError: true,
-      ));
-    } catch (e) {
-      emit(state.copyWith(
-        status: CommunityStatus.error,
-        errorMessage: 'Error al cargar publicación: ${e.toString()}',
-      ));
-      debugPrint('Error en CommunityBloc._onPostDetailLoadRequested: $e');
-    }
-  }
-
-  /// Toggle like en publicación
-  Future<void> _onPostLikeToggled(
-    CommunityPostLikeToggled event,
-    Emitter<CommunityState> emit,
-  ) async {
-    final currentUser = _supabase.auth.currentUser;
-    if (currentUser == null) return;
-
-    try {
-      if (state.selectedPost != null) {
-        final newLikesCount = state.selectedPost!.isLiked
-            ? state.selectedPost!.likesCount - 1
-            : state.selectedPost!.likesCount + 1;
-
-        final updatedPost = state.selectedPost!.copyWith(
-          isLiked: !state.selectedPost!.isLiked,
-          likesCount: newLikesCount,
-        );
-
-        emit(state.copyWith(selectedPost: updatedPost));
-      }
-    } catch (e) {
-      debugPrint('Error al dar like: $e');
-    }
-  }
-
-  /// Toggle guardar publicación
-  Future<void> _onPostSaveToggled(
-    CommunityPostSaveToggled event,
-    Emitter<CommunityState> emit,
-  ) async {
-    final currentUser = _supabase.auth.currentUser;
-    if (currentUser == null) return;
-
-    try {
-      if (state.selectedPost != null) {
-        final updatedPost = state.selectedPost!.copyWith(
-          isSaved: !state.selectedPost!.isSaved,
-        );
-
-        emit(state.copyWith(selectedPost: updatedPost));
-      }
-    } catch (e) {
-      debugPrint('Error al guardar publicación: $e');
-    }
-  }
-
-  /// Agregar comentario a publicación (funcionalidad pendiente de implementar)
-  Future<void> _onCommentAdded(
-    CommunityCommentAdded event,
-    Emitter<CommunityState> emit,
-  ) async {
-    // Funcionalidad de comentarios no implementada aún
-  }
-
   /// Elimina una publicación
   Future<void> _onPostDeleteRequested(
     CommunityPostDeleteRequested event,
@@ -369,11 +215,6 @@ class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
       emit(state.copyWith(
         status: CommunityStatus.deleted,
         publicaciones: updatedPublicaciones,
-        filteredPublicaciones: _filterPublicaciones(
-          updatedPublicaciones,
-          state.filterQuery,
-          state.typeFilter,
-        ),
         clearError: true,
       ));
 
@@ -386,31 +227,6 @@ class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
       ));
       debugPrint('Error en CommunityBloc._onPostDeleteRequested: $e');
     }
-  }
-
-  /// Filtra las publicaciones por query
-  void _onFilterChanged(
-    CommunityFilterChanged event,
-    Emitter<CommunityState> emit,
-  ) {
-    emit(state.copyWith(
-      filterQuery: event.query,
-      filteredPublicaciones:
-          _filterPublicaciones(state.publicaciones, event.query, state.typeFilter),
-    ));
-  }
-
-  /// Filtra las publicaciones por tipo
-  void _onTypeFilterChanged(
-    CommunityTypeFilterChanged event,
-    Emitter<CommunityState> emit,
-  ) {
-    emit(state.copyWith(
-      typeFilter: event.type,
-      clearTypeFilter: event.type == null,
-      filteredPublicaciones:
-          _filterPublicaciones(state.publicaciones, state.filterQuery, event.type),
-    ));
   }
 
   /// Limpia el mensaje de error
@@ -489,38 +305,6 @@ class CommunityBloc extends Bloc<CommunityEvent, CommunityState> {
       ));
       debugPrint('Error en CommunityBloc._onPostEditRequested: $e');
     }
-  }
-
-  /// Filtra publicaciones por contenido y/o tipo
-  List<PublicacionConAutor> _filterPublicaciones(
-    List<PublicacionConAutor> publicaciones,
-    String query,
-    String? typeFilter,
-  ) {
-    var filtered = publicaciones;
-
-    // Filtrar por tipo
-    if (typeFilter != null) {
-      filtered = filtered
-          .where((p) => p.publicacionData['tipo'] == typeFilter)
-          .toList();
-    }
-
-    // Filtrar por query
-    if (query.trim().isNotEmpty) {
-      final queryLower = query.toLowerCase();
-      filtered = filtered.where((pubConAutor) {
-        final contenido =
-            (pubConAutor.publicacionData['contenido'] as String?)
-                    ?.toLowerCase() ??
-                '';
-        final nombreAutor = pubConAutor.nombreAutor?.toLowerCase() ?? '';
-        return contenido.contains(queryLower) ||
-            nombreAutor.contains(queryLower);
-      }).toList();
-    }
-
-    return filtered;
   }
 
   /// Obtiene los datos de un usuario por su ID (con cache)

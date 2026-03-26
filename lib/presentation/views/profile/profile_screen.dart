@@ -115,14 +115,6 @@ class _PerfilScreenBodyState extends State<_PerfilScreenBody> {
           context.read<ProfileBloc>().add(const ProfileErrorCleared());
         }
 
-        // Manejar cuenta eliminada
-        if (state.status == ProfileStatus.deleted) {
-          context.read<AuthBloc>().add(const AuthLogoutRequested());
-          Navigator.of(context).pushNamedAndRemoveUntil(
-            '/login',
-            (route) => false,
-          );
-        }
       },
       builder: (context, state) {
         final isLoading = state.status == ProfileStatus.loading ||

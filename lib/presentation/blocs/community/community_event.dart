@@ -30,60 +30,6 @@ class CommunityTextPostRequested extends CommunityEvent {
   List<Object?> get props => [content];
 }
 
-/// Crear publicación con todos los campos
-class CommunityPostCreateRequested extends CommunityEvent {
-  const CommunityPostCreateRequested(this.postData);
-
-  final Map<String, dynamic> postData;
-
-  @override
-  List<Object?> get props => [postData];
-}
-
-/// Cargar detalle de una publicación
-class CommunityPostDetailLoadRequested extends CommunityEvent {
-  const CommunityPostDetailLoadRequested(this.postId);
-
-  final String postId;
-
-  @override
-  List<Object?> get props => [postId];
-}
-
-/// Toggle like en publicación
-class CommunityPostLikeToggled extends CommunityEvent {
-  const CommunityPostLikeToggled(this.postId);
-
-  final String postId;
-
-  @override
-  List<Object?> get props => [postId];
-}
-
-/// Toggle guardar publicación
-class CommunityPostSaveToggled extends CommunityEvent {
-  const CommunityPostSaveToggled(this.postId);
-
-  final String postId;
-
-  @override
-  List<Object?> get props => [postId];
-}
-
-/// Agregar comentario a publicación
-class CommunityCommentAdded extends CommunityEvent {
-  const CommunityCommentAdded({
-    required this.postId,
-    required this.comment,
-  });
-
-  final String postId;
-  final String comment;
-
-  @override
-  List<Object?> get props => [postId, comment];
-}
-
 /// Eliminar publicación
 class CommunityPostDeleteRequested extends CommunityEvent {
   const CommunityPostDeleteRequested(this.postId);
@@ -92,26 +38,6 @@ class CommunityPostDeleteRequested extends CommunityEvent {
 
   @override
   List<Object?> get props => [postId];
-}
-
-/// Filtrar publicaciones
-class CommunityFilterChanged extends CommunityEvent {
-  const CommunityFilterChanged(this.query);
-
-  final String query;
-
-  @override
-  List<Object?> get props => [query];
-}
-
-/// Filtrar por tipo de publicación
-class CommunityTypeFilterChanged extends CommunityEvent {
-  const CommunityTypeFilterChanged(this.type);
-
-  final String? type; // null = todos
-
-  @override
-  List<Object?> get props => [type];
 }
 
 /// Limpiar mensaje de error

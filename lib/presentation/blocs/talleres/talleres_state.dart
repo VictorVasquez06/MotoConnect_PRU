@@ -49,9 +49,6 @@ class TalleresState extends Equatable {
   const TalleresState({
     this.status = TalleresStatus.initial,
     this.talleres = const [],
-    this.filteredTalleres = const [],
-    this.selectedTaller,
-    this.filterQuery = '',
     this.errorMessage,
   });
 
@@ -61,40 +58,22 @@ class TalleresState extends Equatable {
   /// Lista completa de talleres
   final List<TallerConCreador> talleres;
 
-  /// Lista de talleres filtrados
-  final List<TallerConCreador> filteredTalleres;
-
-  /// Taller seleccionado (para detalle)
-  final TallerModel? selectedTaller;
-
-  /// Query de filtro actual
-  final String filterQuery;
-
   /// Mensaje de error (si existe)
   final String? errorMessage;
 
-  /// Talleres a mostrar (filtrados si hay query, todos si no)
-  List<TallerConCreador> get displayTalleres =>
-      filterQuery.isEmpty ? talleres : filteredTalleres;
+  /// Talleres a mostrar
+  List<TallerConCreador> get displayTalleres => talleres;
 
   /// Crea una copia del estado con los campos modificados
   TalleresState copyWith({
     TalleresStatus? status,
     List<TallerConCreador>? talleres,
-    List<TallerConCreador>? filteredTalleres,
-    TallerModel? selectedTaller,
-    String? filterQuery,
     String? errorMessage,
     bool clearError = false,
-    bool clearSelectedTaller = false,
   }) {
     return TalleresState(
       status: status ?? this.status,
       talleres: talleres ?? this.talleres,
-      filteredTalleres: filteredTalleres ?? this.filteredTalleres,
-      selectedTaller:
-          clearSelectedTaller ? null : (selectedTaller ?? this.selectedTaller),
-      filterQuery: filterQuery ?? this.filterQuery,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -103,9 +82,6 @@ class TalleresState extends Equatable {
   List<Object?> get props => [
         status,
         talleres,
-        filteredTalleres,
-        selectedTaller,
-        filterQuery,
         errorMessage,
       ];
 }

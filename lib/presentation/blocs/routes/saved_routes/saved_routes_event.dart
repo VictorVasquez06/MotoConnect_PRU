@@ -48,31 +48,6 @@ class SavedRouteShareRequested extends SavedRoutesEvent {
   List<Object?> get props => [routeData, message];
 }
 
-/// Cargar detalle de una ruta
-class SavedRouteDetailLoadRequested extends SavedRoutesEvent {
-  const SavedRouteDetailLoadRequested(this.routeId);
-
-  final String routeId;
-
-  @override
-  List<Object?> get props => [routeId];
-}
-
-/// Filtrar rutas por búsqueda
-class SavedRoutesFilterChanged extends SavedRoutesEvent {
-  const SavedRoutesFilterChanged(this.query);
-
-  final String query;
-
-  @override
-  List<Object?> get props => [query];
-}
-
-/// Limpiar selección de ruta
-class SavedRouteSelectionCleared extends SavedRoutesEvent {
-  const SavedRouteSelectionCleared();
-}
-
 /// Limpiar mensaje de error
 class SavedRoutesErrorCleared extends SavedRoutesEvent {
   const SavedRoutesErrorCleared();
