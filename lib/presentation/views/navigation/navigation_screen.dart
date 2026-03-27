@@ -1,24 +1,16 @@
 /// Pantalla de Navegación Turn-by-Turn
-///
-/// Pantalla principal de navegación con:
-/// - Mapa de Google Maps con polyline
-/// - Panel de instrucciones
-/// - Controles de navegación
-/// - Manejo de estados (loading, error, navegando)
 library;
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import '../../viewmodels/navigation/navigation_viewmodel.dart';
+import '../../blocs/routes/navigation/navigation_bloc.dart';
 import '../../widgets/navigation/navigation_panel.dart';
-import '../../widgets/navigation/navigation_controls.dart';
 import '../../widgets/navigation/navigation_summary_dialog.dart';
-import '../../../data/models/navigation_session.dart';
 import '../../../domain/usecases/navigation/start_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/update_navigation_progress_usecase.dart';
-import '../../../domain/usecases/navigation/pause_navigation_usecase.dart';
-import '../../../domain/usecases/navigation/resume_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/end_navigation_usecase.dart';
 import '../../../domain/usecases/navigation/recalculate_route_usecase.dart';
 import '../../../data/services/navigation/google_directions_service.dart';
@@ -28,7 +20,7 @@ import '../../../services/location_tracking_service.dart';
 import '../../../services/navigation_voice_service.dart';
 import '../../../core/constants/api_constants.dart';
 
-class NavigationScreen extends StatefulWidget {
+class NavigationScreen extends StatelessWidget {
   final LatLng destination;
   final String? destinationName;
   final String? sesionGrupalId;
@@ -41,172 +33,236 @@ class NavigationScreen extends StatefulWidget {
   });
 
   @override
-  State<NavigationScreen> createState() => _NavigationScreenState();
-}
-
-class _NavigationScreenState extends State<NavigationScreen> {
-  GoogleMapController? _mapController;
-  LocationTrackingService? _locationService;
-
-  Future<void> _centerOnCurrentLocation() async {
-    if (_mapController == null || _locationService == null) return;
-
-    try {
-      final position = await _locationService!.obtenerUbicacionActual();
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(position.latitude, position.longitude),
-          17,
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al obtener ubicación: ${e.toString()}')),
-        );
-      }
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
+    return BlocProvider(
       create: (_) {
-        // Crear dependencias
-        final directionsService = GoogleDirectionsService(
-          apiKey: ApiConstants.googleMapsApiKey,
-        );
+        final directionsService =
+            GoogleDirectionsService(apiKey: ApiConstants.googleMapsApiKey);
         final trackingService = NavigationTrackingService();
         final navigationRepository = NavigationRepository();
         final locationService = LocationTrackingService();
 
-        // Guardar referencia al location service para usar en el botón de centrar
-        _locationService = locationService;
-
-        // Crear UseCases
         final startNavigationUseCase = StartNavigationUseCase(
           directionsService: directionsService,
           navigationRepository: navigationRepository,
           locationService: locationService,
         );
-
         final updateProgressUseCase = UpdateNavigationProgressUseCase(
           trackingService: trackingService,
           navigationRepository: navigationRepository,
         );
-
-        final pauseNavigationUseCase = PauseNavigationUseCase(
-          repository: navigationRepository,
-          locationService: locationService,
-        );
-
-        final resumeNavigationUseCase = ResumeNavigationUseCase(
-          repository: navigationRepository,
-          locationService: locationService,
-        );
-
         final endNavigationUseCase = EndNavigationUseCase(
           repository: navigationRepository,
           locationService: locationService,
         );
-
         final recalculateRouteUseCase = RecalculateRouteUseCase(
           directionsService: directionsService,
           locationService: locationService,
         );
-
-        // Crear servicio de voz
         final voiceService = NavigationVoiceService();
 
-        // Crear ViewModel
-        final viewModel = NavigationViewModel(
+        final bloc = NavigationBloc(
           startNavigationUseCase: startNavigationUseCase,
           updateProgressUseCase: updateProgressUseCase,
-          pauseNavigationUseCase: pauseNavigationUseCase,
-          resumeNavigationUseCase: resumeNavigationUseCase,
           endNavigationUseCase: endNavigationUseCase,
           recalculateRouteUseCase: recalculateRouteUseCase,
           locationService: locationService,
           voiceService: voiceService,
+          trackingService: trackingService,
         );
 
-        // Iniciar navegación automáticamente
-        viewModel.startNavigation(
-          destination: widget.destination,
-          destinationName: widget.destinationName,
-          sesionGrupalId: widget.sesionGrupalId,
-        );
+        bloc.add(NavigationStartRequested(
+          destination: destination,
+          destinationName: destinationName,
+          sesionGrupalId: sesionGrupalId,
+        ));
 
-        return viewModel;
+        return bloc;
       },
-      child: Scaffold(
-        body: Consumer<NavigationViewModel>(
-          builder: (context, vm, _) {
-            // Mostrar estado de carga
-            if (vm.isCalculating && vm.currentSession == null) {
-              return _buildLoadingScreen();
-            }
+      child: _NavigationView(
+        destination: destination,
+        destinationName: destinationName,
+      ),
+    );
+  }
+}
 
-            // Mostrar error
-            if (vm.errorMessage != null && vm.currentSession == null) {
-              return _buildErrorScreen(vm.errorMessage!);
-            }
+class _NavigationView extends StatefulWidget {
+  final LatLng destination;
+  final String? destinationName;
 
-            // Mostrar pantalla de navegación completada
-            if (vm.isCompleted) {
-              return _buildCompletedScreen();
-            }
+  const _NavigationView({
+    required this.destination,
+    this.destinationName,
+  });
 
-            // Mostrar mapa con navegación
-            return Stack(
-              children: [
-                _NavigationMap(
-                  onMapCreated: (controller) {
-                    _mapController = controller;
-                  },
-                ),
-                NavigationPanel(
-                  onCenterLocation: _centerOnCurrentLocation,
-                ),
-                const NavigationControls(),
+  @override
+  State<_NavigationView> createState() => _NavigationViewState();
+}
 
-                // Indicador de estado pausado
-                if (vm.isPaused)
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top + 80,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.orange,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.pause, color: Colors.white, size: 16),
-                            SizedBox(width: 8),
-                            Text(
-                              'Navegación pausada',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+class _NavigationViewState extends State<_NavigationView> {
+  GoogleMapController? _mapController;
+  bool _isCameraFollowing = true;
+
+  /// Evita que `onCameraMoveStarted` desactive el seguimiento
+  /// cuando la animación es programática (no un gesto del usuario).
+  bool _isProgrammaticMove = false;
+
+  BitmapDescriptor? _arrowIcon;
+
+  @override
+  void initState() {
+    super.initState();
+    _createArrowIcon();
+  }
+
+  /// Dibuja una flecha de navegación en canvas y la convierte a BitmapDescriptor.
+  Future<void> _createArrowIcon() async {
+    const double size = 80;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    final path = Path()
+      ..moveTo(size / 2, 2) // punta superior
+      ..lineTo(size - 4, size - 4) // esquina inferior derecha
+      ..lineTo(size / 2, size * 0.62) // muesca inferior central
+      ..lineTo(4, size - 4) // esquina inferior izquierda
+      ..close();
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF00BCD4)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(size.toInt(), size.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+
+    if (mounted && data != null) {
+      setState(() {
+        _arrowIcon = BitmapDescriptor.bytes(data.buffer.asUint8List());
+      });
+    }
+  }
+
+  Future<void> _centerOnCurrentLocation() async {
+    if (_mapController == null) return;
+    final state = context.read<NavigationBloc>().state;
+    if (state.lastKnownLocation != null) {
+      _isProgrammaticMove = true;
+      setState(() => _isCameraFollowing = true);
+      await _mapController!.animateCamera(
+        CameraUpdate.newCameraPosition(CameraPosition(
+          target: state.lastKnownLocation!,
+          zoom: _zoomForSpeed(state.currentSpeedKmh),
+          bearing: state.currentHeading,
+          tilt: 45.0,
+        )),
+      );
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) _isProgrammaticMove = false;
+      });
+    }
+  }
+
+  /// Zoom dinámico basado en velocidad (Phase 4)
+  double _zoomForSpeed(double speedKmh) {
+    if (speedKmh < 20) return 18.0; // Zona urbana / detenido
+    if (speedKmh < 60) return 17.0; // Velocidad moderada
+    if (speedKmh < 100) return 16.0; // Carretera
+    return 15.5; // Autopista
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: BlocConsumer<NavigationBloc, NavigationState>(
+        listener: (context, state) {
+          // ── Camera follow with heading ────────────────────────────────
+          if (_isCameraFollowing &&
+              state.isNavigating &&
+              state.lastKnownLocation != null &&
+              _mapController != null) {
+            _isProgrammaticMove = true;
+            _mapController!.animateCamera(
+              CameraUpdate.newCameraPosition(CameraPosition(
+                target: state.lastKnownLocation!,
+                zoom: _zoomForSpeed(state.currentSpeedKmh),
+                bearing: state.currentHeading,
+                tilt: 45.0,
+              )),
             );
-          },
-        ),
+            Future.delayed(const Duration(milliseconds: 500), () {
+              if (mounted) _isProgrammaticMove = false;
+            });
+          }
+
+          if (state.errorMessage != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(state.errorMessage!)),
+            );
+            context.read<NavigationBloc>().add(const NavigationErrorCleared());
+          }
+
+          if (state.isCancelled) {
+            Navigator.pop(context);
+          }
+
+          if (state.routeSaved) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Ruta guardada correctamente'),
+                backgroundColor: Colors.green,
+              ),
+            );
+            Navigator.pop(context);
+          }
+        },
+        builder: (context, state) {
+          if (state.isCalculating && state.currentSession == null) {
+            return _buildLoadingScreen();
+          }
+
+          if (state.errorMessage != null && state.currentSession == null) {
+            return _buildErrorScreen(state.errorMessage!);
+          }
+
+          if (state.isCompleted) {
+            return _buildCompletedScreen(state);
+          }
+
+          return Stack(
+            children: [
+              _NavigationMap(
+                onMapCreated: (controller) {
+                  _mapController = controller;
+                },
+                onCameraMoveStarted: () {
+                  // Solo desactivar seguimiento si el movimiento es del usuario,
+                  // no de una animación programática.
+                  if (!_isProgrammaticMove && _isCameraFollowing) {
+                    setState(() => _isCameraFollowing = false);
+                  }
+                },
+                arrowIcon: _arrowIcon,
+              ),
+              NavigationPanel(
+                onCenterLocation: _centerOnCurrentLocation,
+                isCameraFollowing: _isCameraFollowing,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -220,10 +276,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
           const SizedBox(height: 24),
           Text(
             'Calculando ruta...',
-            style: TextStyle(
-              fontSize: 18,
-              color: Colors.grey[700],
-            ),
+            style: TextStyle(fontSize: 18, color: Colors.grey[700]),
           ),
         ],
       ),
@@ -237,25 +290,16 @@ class _NavigationScreenState extends State<NavigationScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Colors.red,
-            ),
+            const Icon(Icons.error_outline, size: 64, color: Colors.red),
             const SizedBox(height: 16),
             const Text(
               'Error al iniciar navegación',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            Text(
-              error,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[700]),
-            ),
+            Text(error,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey[700])),
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: () => Navigator.pop(context),
@@ -267,59 +311,27 @@ class _NavigationScreenState extends State<NavigationScreen> {
     );
   }
 
-  Widget _buildCompletedScreen() {
-    final vm = Provider.of<NavigationViewModel>(context, listen: false);
-
+  Widget _buildCompletedScreen(NavigationState state) {
     return Stack(
       children: [
-        // Mapa de fondo con la ruta completada
         _NavigationMap(
-          onMapCreated: (controller) {
-            _mapController = controller;
-          },
+          onMapCreated: (controller) => _mapController = controller,
+          arrowIcon: _arrowIcon,
         ),
-
-        // Overlay oscuro
-        Container(
-          color: Colors.black.withOpacity(0.3),
-        ),
-
-        // Bottom sheet de resumen
+        Container(color: Colors.black.withOpacity(0.3)),
         Align(
           alignment: Alignment.bottomCenter,
           child: NavigationSummaryBottomSheet(
-            session: vm.currentSession!,
-            onClose: () {
-              Navigator.pop(context);
-            },
+            session: state.currentSession!,
+            realizedDistanceMeters: state.realizedDistanceMeters,
+            onClose: () => Navigator.pop(context),
             onSave: () async {
               final result = await _showSaveRouteDialog(context);
               if (result != null && mounted) {
-                try {
-                  await vm.saveCompletedRoute(
-                    routeName: result['nombre']!,
-                    routeDescription: result['descripcion'],
-                  );
-
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Ruta guardada correctamente'),
-                        backgroundColor: Colors.green,
-                      ),
-                    );
-                    Navigator.pop(context);
-                  }
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Error al guardar: $e'),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                  }
-                }
+                context.read<NavigationBloc>().add(NavigationSaveRouteRequested(
+                  routeName: result['nombre']!,
+                  routeDescription: result['descripcion'],
+                ));
               }
             },
           ),
@@ -328,15 +340,14 @@ class _NavigationScreenState extends State<NavigationScreen> {
     );
   }
 
-  Future<Map<String, String>?> _showSaveRouteDialog(
-      BuildContext context) async {
-    final TextEditingController nombreController = TextEditingController();
-    final TextEditingController descripcionController = TextEditingController();
+  Future<Map<String, String>?> _showSaveRouteDialog(BuildContext context) async {
+    final nombreController = TextEditingController();
+    final descripcionController = TextEditingController();
 
     return showDialog<Map<String, String>>(
       context: context,
       barrierDismissible: false,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return AlertDialog(
           title: const Text('Guardar Ruta'),
           content: Column(
@@ -346,25 +357,25 @@ class _NavigationScreenState extends State<NavigationScreen> {
                 controller: nombreController,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  labelText: "Nombre*",
-                  hintText: "Dale un nombre a tu ruta",
+                  labelText: 'Nombre*',
+                  hintText: 'Dale un nombre a tu ruta',
                 ),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: descripcionController,
                 decoration: const InputDecoration(
-                  labelText: "Descripción (Opcional)",
-                  hintText: "Añade detalles si quieres...",
+                  labelText: 'Descripción (Opcional)',
+                  hintText: 'Añade detalles si quieres...',
                 ),
                 maxLines: 2,
               ),
             ],
           ),
-          actions: <Widget>[
+          actions: [
             TextButton(
               child: const Text('Cancelar'),
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
             ),
             ElevatedButton(
               child: const Text('Guardar'),
@@ -372,14 +383,14 @@ class _NavigationScreenState extends State<NavigationScreen> {
                 final nombre = nombreController.text.trim();
                 final descripcion = descripcionController.text.trim();
                 if (nombre.isNotEmpty) {
-                  Navigator.pop(context, {
+                  Navigator.pop(dialogContext, {
                     'nombre': nombre,
                     'descripcion': descripcion,
                   });
                 } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(
-                      content: Text("El nombre no puede estar vacío."),
+                      content: Text('El nombre no puede estar vacío.'),
                       backgroundColor: Colors.redAccent,
                     ),
                   );
@@ -399,48 +410,66 @@ class _NavigationScreenState extends State<NavigationScreen> {
 
 class _NavigationMap extends StatelessWidget {
   final void Function(GoogleMapController)? onMapCreated;
+  final VoidCallback? onCameraMoveStarted;
+  final BitmapDescriptor? arrowIcon;
 
-  const _NavigationMap({this.onMapCreated});
+  const _NavigationMap({this.onMapCreated, this.onCameraMoveStarted, this.arrowIcon});
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<NavigationViewModel>(
-      builder: (context, vm, _) {
-        if (vm.currentSession == null) {
+    return BlocBuilder<NavigationBloc, NavigationState>(
+      builder: (context, state) {
+        if (state.currentSession == null) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final session = vm.currentSession!;
+        final session = state.currentSession!;
+
+        // Phase 1: Use remaining polyline if available, fallback to complete
+        final routePoints = state.remainingPolyline.isNotEmpty
+            ? state.remainingPolyline
+            : session.completePolyline;
 
         return GoogleMap(
           initialCameraPosition: CameraPosition(
             target: session.origin,
             zoom: 16,
           ),
-          myLocationEnabled: true,
+          myLocationEnabled: false,
           myLocationButtonEnabled: false,
           compassEnabled: true,
           mapToolbarEnabled: false,
           zoomControlsEnabled: false,
           onMapCreated: onMapCreated,
+          onCameraMoveStarted: onCameraMoveStarted,
           markers: {
-            // Marcador de destino
             Marker(
               markerId: const MarkerId('destination'),
               position: session.destination,
               icon: BitmapDescriptor.defaultMarkerWithHue(
-                BitmapDescriptor.hueRed,
-              ),
+                  BitmapDescriptor.hueRed),
               infoWindow: InfoWindow(
                 title: session.destinationName ?? 'Destino',
               ),
             ),
+            if (state.lastKnownLocation != null)
+              Marker(
+                markerId: const MarkerId('user_location'),
+                position: state.lastKnownLocation!,
+                rotation: state.currentHeading,
+                flat: true,
+                anchor: const Offset(0.5, 0.5),
+                icon: arrowIcon ??
+                    BitmapDescriptor.defaultMarkerWithHue(
+                        BitmapDescriptor.hueAzure),
+                zIndex: 10,
+              ),
           },
           polylines: {
-            // Polyline de la ruta
+            // Ruta restante (se va consumiendo con el avance)
             Polyline(
               polylineId: const PolylineId('route'),
-              points: session.completePolyline,
+              points: routePoints,
               color: Colors.blue,
               width: 6,
               startCap: Cap.roundCap,

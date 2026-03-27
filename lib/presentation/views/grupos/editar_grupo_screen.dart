@@ -138,8 +138,6 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Editar Grupo'),
-        backgroundColor: Colors.teal,
-        foregroundColor: Colors.white,
       ),
       body: _isLoading
           ? const Center(
@@ -153,7 +151,10 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
+              padding: EdgeInsets.fromLTRB(
+                24, 24, 24,
+                MediaQuery.of(context).padding.bottom + 24,
+              ),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -167,7 +168,7 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                           children: [
                             CircleAvatar(
                               radius: 60,
-                              backgroundColor: Colors.grey[300],
+                              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                               backgroundImage: _imagenSeleccionada != null
                                   ? FileImage(_imagenSeleccionada!)
                                   : (widget.grupo.fotoUrl != null
@@ -178,7 +179,7 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                                   ? Icon(
                                       Icons.group,
                                       size: 50,
-                                      color: Colors.grey[600],
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                                     )
                                   : null,
                             ),
@@ -187,13 +188,13 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                               right: 0,
                               child: Container(
                                 decoration: const BoxDecoration(
-                                  color: Colors.teal,
+                                  color: Colors.orangeAccent,
                                   shape: BoxShape.circle,
                                 ),
                                 padding: const EdgeInsets.all(8),
                                 child: const Icon(
                                   Icons.camera_alt,
-                                  color: Colors.white,
+                                  color: Colors.black,
                                   size: 20,
                                 ),
                               ),
@@ -208,7 +209,7 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 32),
@@ -255,8 +256,6 @@ class _EditarGrupoScreenState extends State<EditarGrupoScreen> {
                       icon: const Icon(Icons.save),
                       label: const Text('Guardar Cambios'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.teal,
-                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

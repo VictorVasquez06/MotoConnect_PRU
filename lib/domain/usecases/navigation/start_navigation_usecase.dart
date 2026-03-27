@@ -10,7 +10,6 @@ library;
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../data/models/navigation_session.dart';
-import '../../../data/models/navigation_step.dart';
 import '../../../data/services/navigation/google_directions_service.dart';
 import '../../../data/repositories/navigation_repository.dart';
 import '../../../services/location_tracking_service.dart';

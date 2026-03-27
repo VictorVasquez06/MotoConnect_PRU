@@ -24,12 +24,6 @@ class NavigationVoiceService {
   /// Indica si actualmente está hablando
   bool _isSpeaking = false;
 
-  /// Índice del último paso anunciado (para evitar repeticiones)
-  int? _lastAnnouncedStepIndex;
-
-  /// Última distancia de alerta de proximidad anunciada
-  int? _lastProximityAlertDistance;
-
   /// Indica si el servicio está inicializado
   bool _isInitialized = false;
 
@@ -37,10 +31,7 @@ class NavigationVoiceService {
   // GETTERS
   // ========================================
 
-  /// Indica si está hablando
   bool get isSpeaking => _isSpeaking;
-
-  /// Indica si está inicializado
   bool get isInitialized => _isInitialized;
 
   // ========================================
@@ -54,8 +45,8 @@ class NavigationVoiceService {
     try {
       _flutterTts = FlutterTts();
 
-      // Configurar idioma español
-      await _flutterTts.setLanguage("es-ES");
+      // Configurar idioma: priorizar español latinoamericano
+      await _configurarIdiomaEspanol();
 
       // Velocidad moderada para motociclistas
       await _flutterTts.setSpeechRate(0.5);
@@ -88,75 +79,38 @@ class NavigationVoiceService {
     }
   }
 
-  /// Anuncia una instrucción de navegación
+  /// Anuncia una instrucción de navegación.
   ///
-  /// [instruction] - Texto de la instrucción (puede contener HTML)
+  /// [instruction] - Texto de la instrucción (puede contener HTML y abreviaciones)
   /// [distanceText] - Distancia formateada (ej: "200 m", "1.5 km")
-  /// [stepIndex] - Índice del paso (opcional, para evitar repeticiones)
   Future<void> announceInstruction(
     String instruction,
-    String distanceText, {
-    int? stepIndex,
-  }) async {
-    if (!_isInitialized) {
-      debugPrint('TTS no inicializado, no se puede anunciar instrucción');
-      return;
-    }
+    String distanceText,
+  ) async {
+    if (!_isInitialized) return;
 
-    // Evitar anunciar el mismo paso dos veces
-    if (stepIndex != null && stepIndex == _lastAnnouncedStepIndex) {
-      return;
-    }
-
-    // Limpiar HTML de la instrucción
-    final cleanInstruction = _cleanHtmlTags(instruction);
-
-    // Construir mensaje
+    final cleanInstruction = _prepareTextForTts(instruction);
     final message = 'En $distanceText, $cleanInstruction';
-
-    // Anunciar
     await _speak(message);
-
-    // Actualizar último paso anunciado
-    if (stepIndex != null) {
-      _lastAnnouncedStepIndex = stepIndex;
-    }
-
     debugPrint('Anunciado: $message');
   }
 
-  /// Anuncia una alerta de proximidad a un giro
+  /// Anuncia una alerta de proximidad a un giro.
   ///
-  /// [instruction] - Texto de la instrucción
-  /// [distanceMeters] - Distancia en metros al giro
+  /// [instruction] - Texto de la instrucción (puede contener HTML y abreviaciones)
+  /// [distanceMeters] - Distancia en metros al giro (200 o 50)
   Future<void> announceProximityAlert(
     String instruction,
     int distanceMeters,
   ) async {
     if (!_isInitialized) return;
 
-    // Evitar repetir la misma alerta
-    if (_lastProximityAlertDistance == distanceMeters) {
-      return;
-    }
-
-    // Limpiar HTML
-    final cleanInstruction = _cleanHtmlTags(instruction);
-
-    // Construir mensaje
-    String message;
-    if (distanceMeters <= 100) {
-      message = 'Prepárate para $cleanInstruction';
-    } else {
-      message = 'En $distanceMeters metros, $cleanInstruction';
-    }
-
-    // Anunciar
+    final cleanInstruction = _prepareTextForTts(instruction);
+    final message =
+        distanceMeters <= 50
+            ? 'Prepárate para $cleanInstruction'
+            : 'En $distanceMeters metros, $cleanInstruction';
     await _speak(message);
-
-    // Actualizar última alerta
-    _lastProximityAlertDistance = distanceMeters;
-
     debugPrint('Alerta de proximidad: $message');
   }
 
@@ -189,6 +143,13 @@ class NavigationVoiceService {
     debugPrint('Llegada anunciada');
   }
 
+  /// Anuncia que se está recalculando la ruta
+  Future<void> announceRecalculating() async {
+    if (!_isInitialized) return;
+    await _speak('Recalculando ruta...');
+    debugPrint('Recalculando anunciado');
+  }
+
   /// Detiene el TTS inmediatamente
   Future<void> stop() async {
     if (!_isInitialized) return;
@@ -207,8 +168,6 @@ class NavigationVoiceService {
       _flutterTts.stop();
       _isInitialized = false;
       _isSpeaking = false;
-      _lastAnnouncedStepIndex = null;
-      _lastProximityAlertDistance = null;
       debugPrint('NavigationVoiceService disposed');
     }
   }
@@ -217,22 +176,44 @@ class NavigationVoiceService {
   // MÉTODOS PRIVADOS
   // ========================================
 
-  /// Habla un mensaje usando TTS
+  /// Configura el idioma del TTS priorizando español latinoamericano.
+  ///
+  /// Orden de preferencia:
+  ///   1. es-US  → más disponible en Android latinoamericano (Google TTS)
+  ///   2. es-MX  → alternativa latinoamericana
+  ///   3. es-ES  → fallback universal
+  ///
+  Future<void> _configurarIdiomaEspanol() async {
+    const preferidos = ['es-US', 'es-MX', 'es-ES'];
+
+    for (final lang in preferidos) {
+      try {
+        final disponible = await _flutterTts.isLanguageAvailable(lang);
+        if (disponible == true || disponible == 1) {
+          await _flutterTts.setLanguage(lang);
+          debugPrint('TTS: idioma configurado → $lang');
+          return;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+
+    // Último fallback sin verificar disponibilidad
+    await _flutterTts.setLanguage('es-ES');
+    debugPrint('TTS: idioma fallback → es-ES');
+  }
+
+  /// Habla un mensaje usando TTS.
+  /// Interrumpe cualquier anuncio en curso — las instrucciones de navegación
+  /// son time-critical y no deben encolarse indefinidamente.
   Future<void> _speak(String message) async {
     if (!_isInitialized) return;
 
     try {
-      // Si ya está hablando, esperar un poco y reintentar
       if (_isSpeaking) {
-        await Future.delayed(const Duration(milliseconds: 500));
-        if (_isSpeaking) {
-          // Si todavía está hablando, encolar para después
-          debugPrint('TTS ocupado, mensaje encolado: $message');
-          await Future.delayed(const Duration(seconds: 2));
-        }
+        await _flutterTts.stop();
       }
-
-      // Hablar
       await _flutterTts.speak(message);
     } catch (e) {
       debugPrint('Error al hablar: $e');
@@ -240,71 +221,42 @@ class NavigationVoiceService {
     }
   }
 
-  /// Limpia tags HTML de un texto
-  ///
-  /// Google Directions API devuelve instrucciones con HTML
-  /// Ejemplo: "Gira a la <b>derecha</b>" → "Gira a la derecha"
-  String _cleanHtmlTags(String text) {
+  /// Prepara el texto para TTS: limpia HTML y expande abreviaciones.
+  String _prepareTextForTts(String text) {
+    return _normalizeAbbreviations(_cleanHtmlTags(text));
+  }
+
+  /// Expande abreviaciones comunes de vías colombianas para una pronunciación
+  /// natural en TTS. Se aplica después de limpiar el HTML.
+  String _normalizeAbbreviations(String text) {
     return text
-        .replaceAll(RegExp(r'<[^>]*>'), '') // Remover tags HTML
-        .replaceAll('&nbsp;', ' ') // Remover espacios no separables
-        .replaceAll('&amp;', 'y') // Remover ampersands
-        .replaceAll('&lt;', '<') // Remover <
-        .replaceAll('&gt;', '>') // Remover >
+        .replaceAll(RegExp(r'\bCra\.?\s*', caseSensitive: false), 'Carrera ')
+        .replaceAll(RegExp(r'\bCll\.?\s*', caseSensitive: false), 'Calle ')
+        .replaceAll(RegExp(r'\bCl\.?\s*', caseSensitive: false), 'Calle ')
+        .replaceAll(RegExp(r'\bKr\.?\s*', caseSensitive: false), 'Carrera ')
+        .replaceAll(RegExp(r'\bAv\.?\s*', caseSensitive: false), 'Avenida ')
+        .replaceAll(RegExp(r'\bDg\.?\s*', caseSensitive: false), 'Diagonal ')
+        .replaceAll(RegExp(r'\bTv\.?\s*', caseSensitive: false), 'Transversal ')
+        .replaceAll(RegExp(r'\bKm\.?\s*', caseSensitive: false), 'kilómetro ')
+        .replaceAll(RegExp(r'\bNro\.?\s*', caseSensitive: false), 'número ')
+        .replaceAll(
+          RegExp(r'\bAutop.\.?\s*', caseSensitive: false),
+          'Autopista ',
+        )
         .trim();
   }
 
-  // ========================================
-  // CONFIGURACIÓN AVANZADA (OPCIONAL)
-  // ========================================
-
-  /// Cambia el idioma del TTS
-  Future<void> setLanguage(String language) async {
-    if (!_isInitialized) return;
-
-    try {
-      await _flutterTts.setLanguage(language);
-      debugPrint('Idioma cambiado a: $language');
-    } catch (e) {
-      debugPrint('Error al cambiar idioma: $e');
-    }
+  /// Limpia tags HTML de un texto.
+  /// Google Directions API devuelve instrucciones con HTML.
+  /// Ejemplo: "Gira a la <b>derecha</b>" → "Gira a la derecha"
+  String _cleanHtmlTags(String text) {
+    return text
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', 'y')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .trim();
   }
 
-  /// Cambia la velocidad del habla
-  ///
-  /// [rate] - Velocidad (0.0 - 1.0)
-  /// 0.5 = normal, 0.0 = muy lento, 1.0 = muy rápido
-  Future<void> setSpeechRate(double rate) async {
-    if (!_isInitialized) return;
-
-    try {
-      await _flutterTts.setSpeechRate(rate.clamp(0.0, 1.0));
-      debugPrint('Velocidad de habla cambiada a: $rate');
-    } catch (e) {
-      debugPrint('Error al cambiar velocidad: $e');
-    }
-  }
-
-  /// Cambia el volumen
-  ///
-  /// [volume] - Volumen (0.0 - 1.0)
-  Future<void> setVolume(double volume) async {
-    if (!_isInitialized) return;
-
-    try {
-      await _flutterTts.setVolume(volume.clamp(0.0, 1.0));
-      debugPrint('Volumen cambiado a: $volume');
-    } catch (e) {
-      debugPrint('Error al cambiar volumen: $e');
-    }
-  }
-
-  /// Reinicia los contadores de anuncios
-  ///
-  /// Útil cuando se recalcula la ruta
-  void resetAnnouncementTracking() {
-    _lastAnnouncedStepIndex = null;
-    _lastProximityAlertDistance = null;
-    debugPrint('Tracking de anuncios reiniciado');
-  }
 }

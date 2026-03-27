@@ -1,58 +1,53 @@
+/// Pantalla de Eventos
+///
+/// Responsabilidades:
+/// - Mostrar lista de eventos próximos
+/// - Navegar a detalle y creación de eventos
+///
+/// Patrón: MVVM + BLoC
+/// - Esta es la View (solo UI)
+/// - Usa EventsBloc para la lógica de presentación
+library;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../data/models/event_model.dart';
-import '../../../data/repositories/event_repository.dart';
+import '../../blocs/events/events_bloc.dart';
 import 'create_event_screen.dart';
 import 'event_detail_screen.dart';
 
 /// La Vista (View) para la pantalla de eventos.
 ///
-/// Maneja su propio estado sin depender de Provider
-class EventosScreen extends StatefulWidget {
+/// Provee EventsBloc localmente.
+class EventosScreen extends StatelessWidget {
   const EventosScreen({super.key});
 
   @override
-  State<EventosScreen> createState() => _EventosScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => EventsBloc()..add(const EventsLoadRequested()),
+      child: const _EventosScreenBody(),
+    );
+  }
 }
 
-class _EventosScreenState extends State<EventosScreen> {
-  final _eventRepository = EventRepository();
-  List<Event> _events = [];
-  bool _isLoading = true;
-  String? _errorMessage;
+/// El cuerpo de la vista de eventos.
+class _EventosScreenBody extends StatefulWidget {
+  const _EventosScreenBody();
 
   @override
-  void initState() {
-    super.initState();
-    _loadEvents();
-  }
+  State<_EventosScreenBody> createState() => _EventosScreenBodyState();
+}
 
-  Future<void> _loadEvents() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+class _EventosScreenBodyState extends State<_EventosScreenBody> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
 
-    try {
-      final events = await _eventRepository.getUpcomingEvents();
-      if (mounted) {
-        setState(() {
-          _events = events;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.toString();
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _refreshEvents() async {
-    await _loadEvents();
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -61,13 +56,55 @@ class _EventosScreenState extends State<EventosScreen> {
       appBar: AppBar(
         title: const Text('Próximos Eventos'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _isLoading ? null : _refreshEvents,
+          BlocBuilder<EventsBloc, EventsState>(
+            builder: (context, state) {
+              return IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: state.status == EventsStatus.loading
+                    ? null
+                    : () => context
+                        .read<EventsBloc>()
+                        .add(const EventsRefreshRequested()),
+              );
+            },
           ),
         ],
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value.trim()),
+              decoration: InputDecoration(
+                hintText: 'Buscar eventos...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: BlocBuilder<EventsBloc, EventsState>(
+              builder: (context, state) {
+                return _buildBody(context, state);
+              },
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           final result = await Navigator.push(
@@ -76,8 +113,8 @@ class _EventosScreenState extends State<EventosScreen> {
               builder: (context) => const CreateEventScreen(),
             ),
           );
-          if (result == true && mounted) {
-            _refreshEvents();
+          if (result == true && context.mounted) {
+            context.read<EventsBloc>().add(const EventsRefreshRequested());
           }
         },
         child: const Icon(Icons.add),
@@ -85,12 +122,13 @@ class _EventosScreenState extends State<EventosScreen> {
     );
   }
 
-  Widget _buildBody() {
-    if (_isLoading) {
+  Widget _buildBody(BuildContext context, EventsState state) {
+    if (state.status == EventsStatus.loading ||
+        state.status == EventsStatus.initial) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_errorMessage != null) {
+    if (state.status == EventsStatus.error) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -102,13 +140,15 @@ class _EventosScreenState extends State<EventosScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              _errorMessage ?? 'Error desconocido',
+              state.errorMessage ?? 'Error desconocido',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _refreshEvents,
+              onPressed: () => context
+                  .read<EventsBloc>()
+                  .add(const EventsRefreshRequested()),
               child: const Text('Reintentar'),
             ),
           ],
@@ -116,29 +156,47 @@ class _EventosScreenState extends State<EventosScreen> {
       );
     }
 
-    if (_events.isEmpty) {
+    final filteredEvents = _searchQuery.isEmpty
+        ? state.events
+        : state.events.where((e) {
+            final q = _searchQuery.toLowerCase();
+            return e.title.toLowerCase().contains(q) ||
+                (e.puntoEncuentro?.toLowerCase().contains(q) ?? false) ||
+                (e.destino?.toLowerCase().contains(q) ?? false) ||
+                (e.description.toLowerCase().contains(q));
+          }).toList();
+
+    if (filteredEvents.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.event_busy, size: 64, color: Colors.grey[400]),
+            Icon(Icons.event_busy, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 16),
             Text(
-              'No hay eventos próximos',
-              style: TextStyle(fontSize: 18, color: Colors.grey[600]),
+              _searchQuery.isEmpty
+                  ? 'No hay eventos próximos'
+                  : 'Sin resultados para "$_searchQuery"',
+              style: TextStyle(fontSize: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              textAlign: TextAlign.center,
             ),
           ],
         ),
       );
     }
 
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+
     return RefreshIndicator(
-      onRefresh: _refreshEvents,
+      onRefresh: () async {
+        context.read<EventsBloc>().add(const EventsRefreshRequested());
+        await Future.delayed(const Duration(milliseconds: 500));
+      },
       child: ListView.builder(
-        padding: const EdgeInsets.all(8),
-        itemCount: _events.length,
+        padding: EdgeInsets.fromLTRB(8, 8, 8, bottomPadding + 80),
+        itemCount: filteredEvents.length,
         itemBuilder: (context, index) {
-          final event = _events[index];
+          final event = filteredEvents[index];
           return _EventCard(
             event: event,
             onTap: () async {
@@ -149,7 +207,9 @@ class _EventosScreenState extends State<EventosScreen> {
                 ),
               );
               // Recargar eventos al volver por si hubo cambios
-              _refreshEvents();
+              if (context.mounted) {
+                context.read<EventsBloc>().add(const EventsRefreshRequested());
+              }
             },
           );
         },
@@ -189,8 +249,9 @@ class _EventCard extends StatelessWidget {
                 errorBuilder: (context, error, stackTrace) {
                   return Container(
                     height: 150,
-                    color: Colors.grey[300],
-                    child: const Icon(Icons.event, size: 60, color: Colors.grey),
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    child:
+                        Icon(Icons.event, size: 60, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   );
                 },
               )
@@ -203,7 +264,7 @@ class _EventCard extends StatelessWidget {
                     end: Alignment.bottomRight,
                     colors: [
                       Theme.of(context).primaryColor,
-                      Theme.of(context).primaryColor.withOpacity(0.7),
+                      Theme.of(context).primaryColor.withValues(alpha: 0.7),
                     ],
                   ),
                 ),
@@ -226,7 +287,7 @@ class _EventCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 12),
                       ),
                       backgroundColor:
-                          Theme.of(context).primaryColor.withOpacity(0.1),
+                          Theme.of(context).primaryColor.withValues(alpha: 0.1),
                       padding: EdgeInsets.zero,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
@@ -264,7 +325,7 @@ class _EventCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          event.puntoEncuentro,
+                          event.puntoEncuentro ?? event.destino ?? '',
                           style: Theme.of(context).textTheme.bodyMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

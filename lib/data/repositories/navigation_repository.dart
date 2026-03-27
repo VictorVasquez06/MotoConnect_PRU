@@ -12,6 +12,7 @@
 /// - Streams de progreso grupal
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/navigation_session.dart';
@@ -40,15 +41,8 @@ class NavigationRepository {
 
   /// Crea una nueva sesión de navegación
   ///
-  /// [origin] - Ubicación de origen
-  /// [destination] - Ubicación de destino
-  /// [destinationName] - Nombre del destino (opcional)
-  /// [sesionGrupalId] - ID de sesión grupal (null si es individual)
-  /// [steps] - Pasos de navegación
-  /// [completePolyline] - Polyline completa de la ruta
-  ///
-  /// Retorna:
-  /// - NavigationSession creada
+  /// Si Supabase no está disponible, crea una sesión local para que la
+  /// navegación pueda funcionar sin internet.
   Future<NavigationSession> createNavigationSession({
     required LatLng origin,
     required LatLng destination,
@@ -57,35 +51,26 @@ class NavigationRepository {
     required List<NavigationStep> steps,
     required List<LatLng> completePolyline,
   }) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('Usuario no autenticado');
+    }
+
+    final totalDistance = steps.fold<double>(
+      0.0,
+      (sum, step) => sum + step.distanceMeters,
+    );
+    final totalDuration = steps.fold<int>(
+      0,
+      (sum, step) => sum + step.durationSeconds,
+    );
+
     try {
-      final userId = _supabase.auth.currentUser?.id;
-      if (userId == null) {
-        throw Exception('Usuario no autenticado');
-      }
-
-      // Convertir steps a JSON
       final stepsJson = steps.map((s) => s.toJson()).toList();
-
-      // Convertir polyline a JSON
       final polylineJson = completePolyline
-          .map((p) => {
-                'lat': p.latitude,
-                'lng': p.longitude,
-              })
+          .map((p) => {'lat': p.latitude, 'lng': p.longitude})
           .toList();
 
-      // Calcular totales
-      final totalDistance = steps.fold<double>(
-        0.0,
-        (sum, step) => sum + step.distanceMeters,
-      );
-
-      final totalDuration = steps.fold<int>(
-        0,
-        (sum, step) => sum + step.durationSeconds,
-      );
-
-      // Insertar en base de datos
       final response = await _supabase.from('sesiones_navegacion').insert({
         'usuario_id': userId,
         'sesion_grupal_id': sesionGrupalId,
@@ -105,7 +90,23 @@ class NavigationRepository {
 
       return NavigationSession.fromJson(response);
     } catch (e) {
-      throw Exception('Error al crear sesión de navegación: ${e.toString()}');
+      // Supabase no disponible → crear sesión local para que la navegación funcione igual
+      debugPrint('Warning: Supabase no disponible, usando sesión local: $e');
+      final localId = 'local_${DateTime.now().millisecondsSinceEpoch}';
+      return NavigationSession(
+        id: localId,
+        userId: userId,
+        sesionGrupalId: sesionGrupalId,
+        origin: origin,
+        destination: destination,
+        destinationName: destinationName,
+        steps: steps,
+        completePolyline: completePolyline,
+        status: NavigationStatus.navigating,
+        startTime: DateTime.now(),
+        totalDistanceMeters: totalDistance,
+        totalDurationSeconds: totalDuration,
+      );
     }
   }
 

@@ -85,15 +85,15 @@ class EventRepository {
   /// [title] - Título del evento
   /// [description] - Descripción
   /// [date] - Fecha y hora
-  /// [puntoEncuentro] - Ubicación del punto de encuentro
+  /// [destino] - Ubicación del destino (requerido)
   /// [createdBy] - ID del usuario creador
-  /// [destino] - Ubicación del destino (opcional)
+  /// [puntoEncuentro] - Punto de encuentro (opcional)
   /// [puntoEncuentroLat] - Latitud del punto de encuentro (opcional)
   /// [puntoEncuentroLng] - Longitud del punto de encuentro (opcional)
   /// [destinoLat] - Latitud del destino (opcional)
   /// [destinoLng] - Longitud del destino (opcional)
   /// [fotoUrl] - URL de la foto del evento (opcional)
-  /// [grupoId] - ID del grupo asociado (opcional)
+  /// [gruposIds] - IDs de grupos asociados (opcional)
   /// [isPublic] - Si es público (true) o privado (false)
   ///
   /// Retorna:
@@ -102,15 +102,15 @@ class EventRepository {
     required String title,
     required String description,
     required DateTime date,
-    required String puntoEncuentro,
+    required String destino,
     required String createdBy,
-    String? destino,
+    String? puntoEncuentro,
     double? puntoEncuentroLat,
     double? puntoEncuentroLng,
     double? destinoLat,
     double? destinoLng,
     String? fotoUrl,
-    String? grupoId,
+    List<String> gruposIds = const [],
     bool isPublic = true,
   }) async {
     try {
@@ -118,15 +118,15 @@ class EventRepository {
         title: title,
         description: description,
         date: date,
-        puntoEncuentro: puntoEncuentro,
-        createdBy: createdBy,
         destino: destino,
+        createdBy: createdBy,
+        puntoEncuentro: puntoEncuentro,
         puntoEncuentroLat: puntoEncuentroLat,
         puntoEncuentroLng: puntoEncuentroLng,
         destinoLat: destinoLat,
         destinoLng: destinoLng,
         fotoUrl: fotoUrl,
-        grupoId: grupoId,
+        gruposIds: gruposIds,
         isPublic: isPublic,
       );
     } catch (e) {
@@ -147,7 +147,7 @@ class EventRepository {
   /// [destinoLat] - Nueva latitud del destino (opcional)
   /// [destinoLng] - Nueva longitud del destino (opcional)
   /// [fotoUrl] - Nueva URL de foto (opcional)
-  /// [grupoId] - Nuevo ID de grupo (opcional)
+  /// [gruposIds] - Nuevos IDs de grupos asociados (null = no cambiar)
   /// [isPublic] - Nueva configuración de privacidad (opcional)
   Future<void> updateEvent({
     required String eventId,
@@ -161,7 +161,7 @@ class EventRepository {
     double? destinoLat,
     double? destinoLng,
     String? fotoUrl,
-    String? grupoId,
+    List<String>? gruposIds,
     bool? isPublic,
   }) async {
     try {
@@ -177,7 +177,7 @@ class EventRepository {
         destinoLat: destinoLat,
         destinoLng: destinoLng,
         fotoUrl: fotoUrl,
-        grupoId: grupoId,
+        gruposIds: gruposIds,
         isPublic: isPublic,
       );
     } catch (e) {

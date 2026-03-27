@@ -76,19 +76,10 @@ class RouteConstants {
   /// Pantalla de talleres
   static const String talleres = '/talleres';
 
-  /// Detalle de un taller
-  static const String tallerDetail = '/taller-detail';
-
-  /// Crear nuevo taller
-  static const String createTaller = '/create-taller';
-
   // ========================================
   // COMUNIDAD
   // ========================================
 
   /// Pantalla de comunidad
   static const String community = '/community';
-
-  /// Crear nueva publicación
-  static const String createPost = '/create-post';
 }

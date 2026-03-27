@@ -33,15 +33,15 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .order('fecha_hora', ascending: true);
 
-      // Mapear la respuesta y extraer el nombre del grupo
       return (response as List).map((json) {
-        // Si hay un grupo asociado, extraer su nombre
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -58,16 +58,17 @@ class EventApiService {
               .from(ApiConstants.eventsTable)
               .select('''
                 *,
-                grupos_ruta!left(nombre)
+                evento_grupos(grupo_id, grupos_ruta(nombre))
               ''')
               .eq('id', eventId)
               .maybeSingle();
 
       if (response == null) return null;
 
-      // Si hay un grupo asociado, extraer su nombre
-      if (response['grupos_ruta'] != null && response['grupos_ruta'] is Map) {
-        response['grupo_nombre'] = response['grupos_ruta']['nombre'];
+      final grupos = response['evento_grupos'] as List? ?? [];
+      if (grupos.isNotEmpty) {
+        response['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+        response['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
       }
 
       return Event.fromJson(response);
@@ -81,15 +82,15 @@ class EventApiService {
     required String title,
     required String description,
     required DateTime date,
-    required String puntoEncuentro,
+    required String destino,
     required String createdBy,
-    String? destino,
+    String? puntoEncuentro,
     double? puntoEncuentroLat,
     double? puntoEncuentroLng,
     double? destinoLat,
     double? destinoLng,
     String? fotoUrl,
-    String? grupoId,
+    List<String> gruposIds = const [],
     bool isPublic = true,
   }) async {
     try {
@@ -97,18 +98,17 @@ class EventApiService {
         'titulo': title,
         'descripcion': description,
         'fecha_hora': date.toIso8601String(),
-        'punto_encuentro': puntoEncuentro,
+        'destino': destino,
         'creado_por': createdBy,
         'is_public': isPublic,
       };
 
-      if (destino != null) data['destino'] = destino;
+      if (puntoEncuentro != null) data['punto_encuentro'] = puntoEncuentro;
       if (puntoEncuentroLat != null) data['punto_encuentro_lat'] = puntoEncuentroLat;
       if (puntoEncuentroLng != null) data['punto_encuentro_lng'] = puntoEncuentroLng;
       if (destinoLat != null) data['destino_lat'] = destinoLat;
       if (destinoLng != null) data['destino_lng'] = destinoLng;
       if (fotoUrl != null) data['foto_url'] = fotoUrl;
-      if (grupoId != null) data['grupo_id'] = grupoId;
 
       final response =
           await _supabase
@@ -116,6 +116,13 @@ class EventApiService {
               .insert(data)
               .select()
               .single();
+
+      final eventId = response['id'] as String;
+      if (gruposIds.isNotEmpty) {
+        await _supabase.from('evento_grupos').insert(
+          gruposIds.map((gid) => {'evento_id': eventId, 'grupo_id': gid}).toList(),
+        );
+      }
 
       return Event.fromJson(response);
     } catch (e) {
@@ -136,7 +143,7 @@ class EventApiService {
     double? destinoLat,
     double? destinoLng,
     String? fotoUrl,
-    String? grupoId,
+    List<String>? gruposIds,
     bool? isPublic,
   }) async {
     try {
@@ -151,13 +158,22 @@ class EventApiService {
       if (destinoLat != null) updates['destino_lat'] = destinoLat;
       if (destinoLng != null) updates['destino_lng'] = destinoLng;
       if (fotoUrl != null) updates['foto_url'] = fotoUrl;
-      if (grupoId != null) updates['grupo_id'] = grupoId;
       if (isPublic != null) updates['is_public'] = isPublic;
 
       await _supabase
           .from(ApiConstants.eventsTable)
           .update(updates)
           .eq('id', eventId);
+
+      // Actualizar grupos asociados si se proporciona la lista
+      if (gruposIds != null) {
+        await _supabase.from('evento_grupos').delete().eq('evento_id', eventId);
+        if (gruposIds.isNotEmpty) {
+          await _supabase.from('evento_grupos').insert(
+            gruposIds.map((gid) => {'evento_id': eventId, 'grupo_id': gid}).toList(),
+          );
+        }
+      }
     } catch (e) {
       throw Exception('Error al actualizar evento: ${e.toString()}');
     }
@@ -295,15 +311,17 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .or('titulo.ilike.%$query%,punto_encuentro.ilike.%$query%,destino.ilike.%$query%')
           .order('fecha_hora', ascending: true)
           .limit(20);
 
       return (response as List).map((json) {
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -320,16 +338,16 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .gte('fecha_hora', now)
           .order('fecha_hora', ascending: true);
 
-      // Mapear la respuesta y extraer el nombre del grupo
       return (response as List).map((json) {
-        // Si hay un grupo asociado, extraer su nombre
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -346,14 +364,16 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .lt('fecha_hora', now)
           .order('fecha_hora', ascending: false);
 
       return (response as List).map((json) {
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -369,14 +389,16 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .eq('creado_por', userId)
           .order('fecha_hora', ascending: false);
 
       return (response as List).map((json) {
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -404,14 +426,16 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .inFilter('id', eventIds)
           .order('fecha_hora', ascending: true);
 
       return (response as List).map((json) {
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -455,14 +479,16 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .or('punto_encuentro.ilike.%$location%,destino.ilike.%$location%')
           .order('fecha_hora', ascending: true);
 
       return (response as List).map((json) {
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();
@@ -481,15 +507,17 @@ class EventApiService {
           .from(ApiConstants.eventsTable)
           .select('''
             *,
-            grupos_ruta!left(nombre)
+            evento_grupos(grupo_id, grupos_ruta(nombre))
           ''')
           .gte('fecha_hora', startDate.toIso8601String())
           .lte('fecha_hora', endDate.toIso8601String())
           .order('fecha_hora', ascending: true);
 
       return (response as List).map((json) {
-        if (json['grupos_ruta'] != null && json['grupos_ruta'] is Map) {
-          json['grupo_nombre'] = json['grupos_ruta']['nombre'];
+        final grupos = json['evento_grupos'] as List? ?? [];
+        if (grupos.isNotEmpty) {
+          json['grupo_nombre'] = grupos.first['grupos_ruta']?['nombre'];
+          json['grupos_ids'] = grupos.map((g) => g['grupo_id'] as String).toList();
         }
         return Event.fromJson(json);
       }).toList();

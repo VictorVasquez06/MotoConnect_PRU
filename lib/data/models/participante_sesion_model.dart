@@ -33,6 +33,7 @@ class ParticipanteSesionModel {
   final String usuarioId;
   final EstadoAprobacion estadoAprobacion;
   final bool trackingActivo;
+  final bool conexionPerdida;
   final DateTime fechaSolicitud;
   final DateTime? fechaAprobacion;
   final String? aprobadoPor;
@@ -43,7 +44,6 @@ class ParticipanteSesionModel {
   final String? nombre;
   final String? apodo;
   final String? fotoPerfilUrl;
-  final int? colorMapa;
 
   const ParticipanteSesionModel({
     required this.id,
@@ -51,6 +51,7 @@ class ParticipanteSesionModel {
     required this.usuarioId,
     required this.estadoAprobacion,
     required this.trackingActivo,
+    this.conexionPerdida = false,
     required this.fechaSolicitud,
     this.fechaAprobacion,
     this.aprobadoPor,
@@ -59,7 +60,6 @@ class ParticipanteSesionModel {
     this.nombre,
     this.apodo,
     this.fotoPerfilUrl,
-    this.colorMapa,
   });
 
   /// Nombre a mostrar (prioriza apodo sobre nombre)
@@ -85,6 +85,9 @@ class ParticipanteSesionModel {
   /// Indica si está compartiendo ubicación activamente
   bool get estaCompartiendoUbicacion => estaAprobado && trackingActivo;
 
+  /// Indica si perdió conexión (estado diferenciado de pausado manual)
+  bool get tieneConexionPerdida => conexionPerdida;
+
   /// Factory desde JSON
   factory ParticipanteSesionModel.fromJson(Map<String, dynamic> json) {
     return ParticipanteSesionModel(
@@ -95,6 +98,7 @@ class ParticipanteSesionModel {
         json['estado_aprobacion'] as String? ?? 'pendiente',
       ),
       trackingActivo: json['tracking_activo'] as bool? ?? true,
+      conexionPerdida: json['conexion_perdida'] as bool? ?? false,
       fechaSolicitud: DateTime.parse(json['fecha_solicitud'] as String),
       fechaAprobacion: json['fecha_aprobacion'] != null
           ? DateTime.parse(json['fecha_aprobacion'] as String)
@@ -105,7 +109,6 @@ class ParticipanteSesionModel {
       nombre: json['nombre'] as String?,
       apodo: json['apodo'] as String?,
       fotoPerfilUrl: json['foto_perfil_url'] as String?,
-      colorMapa: json['color_mapa'] as int?,
     );
   }
 
@@ -117,6 +120,7 @@ class ParticipanteSesionModel {
       'usuario_id': usuarioId,
       'estado_aprobacion': estadoAprobacion.toStringValue(),
       'tracking_activo': trackingActivo,
+      'conexion_perdida': conexionPerdida,
       'fecha_solicitud': fechaSolicitud.toIso8601String(),
       'fecha_aprobacion': fechaAprobacion?.toIso8601String(),
       'aprobado_por': aprobadoPor,
@@ -125,7 +129,6 @@ class ParticipanteSesionModel {
       if (nombre != null) 'nombre': nombre,
       if (apodo != null) 'apodo': apodo,
       if (fotoPerfilUrl != null) 'foto_perfil_url': fotoPerfilUrl,
-      if (colorMapa != null) 'color_mapa': colorMapa,
     };
   }
 
@@ -136,6 +139,7 @@ class ParticipanteSesionModel {
     String? usuarioId,
     EstadoAprobacion? estadoAprobacion,
     bool? trackingActivo,
+    bool? conexionPerdida,
     DateTime? fechaSolicitud,
     DateTime? fechaAprobacion,
     String? aprobadoPor,
@@ -144,7 +148,6 @@ class ParticipanteSesionModel {
     String? nombre,
     String? apodo,
     String? fotoPerfilUrl,
-    int? colorMapa,
   }) {
     return ParticipanteSesionModel(
       id: id ?? this.id,
@@ -152,6 +155,7 @@ class ParticipanteSesionModel {
       usuarioId: usuarioId ?? this.usuarioId,
       estadoAprobacion: estadoAprobacion ?? this.estadoAprobacion,
       trackingActivo: trackingActivo ?? this.trackingActivo,
+      conexionPerdida: conexionPerdida ?? this.conexionPerdida,
       fechaSolicitud: fechaSolicitud ?? this.fechaSolicitud,
       fechaAprobacion: fechaAprobacion ?? this.fechaAprobacion,
       aprobadoPor: aprobadoPor ?? this.aprobadoPor,
@@ -160,7 +164,6 @@ class ParticipanteSesionModel {
       nombre: nombre ?? this.nombre,
       apodo: apodo ?? this.apodo,
       fotoPerfilUrl: fotoPerfilUrl ?? this.fotoPerfilUrl,
-      colorMapa: colorMapa ?? this.colorMapa,
     );
   }
 

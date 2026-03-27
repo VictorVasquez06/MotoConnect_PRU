@@ -8,7 +8,7 @@
 /// - Alertas de proximidad a giros
 library;
 
-import 'dart:math' show min, max, sqrt, pow;
+import 'dart:math' show min, max, pow;
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../models/navigation_step.dart';
@@ -37,72 +37,74 @@ class NavigationTrackingService {
   // MÉTODOS PÚBLICOS
   // ========================================
 
-  /// Determina en qué paso está el usuario basado en su ubicación GPS
+  /// Determina en qué paso está el usuario basado en su ubicación GPS.
   ///
-  /// Algoritmo:
-  /// 1. Empieza desde el último paso conocido
-  /// 2. Verifica si está cerca del final del paso actual
-  /// 3. Si está cerca, verifica si ya avanzó al siguiente paso
-  /// 4. Verifica si está en la polyline del paso
+  /// Estrategia "closest-step con lookahead":
+  /// Evalúa hasta 5 pasos adelante del paso actual y retorna el más
+  /// avanzado cuya polyline sea la más cercana al usuario.
+  /// Esto evita que el sistema se quede "pegado" en un paso ya superado
+  /// cuando el usuario (en moto) avanza rápido entre actualizaciones GPS.
   ///
   /// [currentLocation] - Ubicación actual del usuario
   /// [steps] - Lista de pasos de la ruta
   /// [lastStepIndex] - Último paso conocido
   ///
   /// Retorna:
-  /// - Índice del paso actual (0-based)
+  /// - Índice del paso actual (0-based), nunca inferior a [lastStepIndex]
   int determineCurrentStep({
     required LatLng currentLocation,
     required List<NavigationStep> steps,
     required int lastStepIndex,
   }) {
-    // Validar entrada
     if (steps.isEmpty) return 0;
     if (lastStepIndex >= steps.length) return steps.length - 1;
     if (lastStepIndex < 0) return 0;
 
-    // Empezar desde el último paso conocido
-    for (int i = lastStepIndex; i < steps.length; i++) {
+    // Revisar hasta 5 pasos hacia adelante para compensar velocidad en moto
+    const int lookahead = 5;
+    final int maxCheck = min(lastStepIndex + lookahead, steps.length - 1);
+
+    double minDist = double.maxFinite;
+    int bestIndex = lastStepIndex;
+
+    for (int i = lastStepIndex; i <= maxCheck; i++) {
       final step = steps[i];
 
-      // Calcular distancia al final del paso
-      final distanceToEnd = Geolocator.distanceBetween(
-        currentLocation.latitude,
-        currentLocation.longitude,
-        step.endLocation.latitude,
-        step.endLocation.longitude,
+      // Distancia mínima del usuario a la polyline completa del paso
+      final distToPolyline = _minDistanceToPolyline(
+        currentLocation,
+        step.polylinePoints,
       );
 
-      // Si está cerca del final del paso
-      if (distanceToEnd < PROXIMITY_THRESHOLD_METERS) {
-        // Si hay siguiente paso, verificar si está más cerca del inicio del siguiente
-        if (i + 1 < steps.length) {
-          final nextStep = steps[i + 1];
-          final distanceToNextStart = Geolocator.distanceBetween(
-            currentLocation.latitude,
-            currentLocation.longitude,
-            nextStep.startLocation.latitude,
-            nextStep.startLocation.longitude,
-          );
-
-          // Si está más cerca del siguiente paso, avanzar
-          if (distanceToNextStart < distanceToEnd) {
-            return i + 1;
-          }
-        }
-
-        // Si es el último paso y está cerca del fin, mantener
-        return i;
-      }
-
-      // Verificar si está en la polyline de este paso
-      if (_isOnPolyline(currentLocation, step.polylinePoints)) {
-        return i;
+      // Si la polyline de este paso es la más cercana, es el candidato
+      if (distToPolyline < minDist) {
+        minDist = distToPolyline;
+        bestIndex = i;
       }
     }
 
-    // Si no se encontró cambio, mantener paso actual
-    return lastStepIndex;
+    // Si el usuario está muy cerca del inicio del paso siguiente, avanzar
+    if (bestIndex + 1 < steps.length) {
+      final distToCurrentEnd = Geolocator.distanceBetween(
+        currentLocation.latitude,
+        currentLocation.longitude,
+        steps[bestIndex].endLocation.latitude,
+        steps[bestIndex].endLocation.longitude,
+      );
+      final distToNextStart = Geolocator.distanceBetween(
+        currentLocation.latitude,
+        currentLocation.longitude,
+        steps[bestIndex + 1].startLocation.latitude,
+        steps[bestIndex + 1].startLocation.longitude,
+      );
+      if (distToCurrentEnd < PROXIMITY_THRESHOLD_METERS &&
+          distToNextStart < distToCurrentEnd) {
+        bestIndex = bestIndex + 1;
+      }
+    }
+
+    // Nunca retroceder pasos
+    return max(lastStepIndex, bestIndex);
   }
 
   /// Calcula la distancia al final del paso actual
@@ -261,6 +263,61 @@ class NavigationTrackingService {
   // MÉTODOS PRIVADOS
   // ========================================
 
+  /// Proyecta [position] al punto más cercano sobre [routePolyline].
+  ///
+  /// Itera cada segmento de la polyline, calcula la proyección perpendicular
+  /// y retorna el punto proyectado del segmento más cercano.
+  /// Si la polyline está vacía retorna [position] sin cambios.
+  /// Solo debe llamarse cuando hay ruta activa (polyline no vacía).
+  LatLng snapToPolyline(LatLng position, List<LatLng> routePolyline) {
+    if (routePolyline.length < 2) return position;
+
+    double minDist = double.maxFinite;
+    LatLng snapped = position;
+
+    for (int i = 0; i < routePolyline.length - 1; i++) {
+      final projected = _projectOntoSegment(
+        position,
+        routePolyline[i],
+        routePolyline[i + 1],
+      );
+      final d = Geolocator.distanceBetween(
+        position.latitude,
+        position.longitude,
+        projected.latitude,
+        projected.longitude,
+      );
+      if (d < minDist) {
+        minDist = d;
+        snapped = projected;
+      }
+    }
+
+    return snapped;
+  }
+
+  /// Calcula la distancia mínima de un punto a cualquier segmento de una polyline.
+  ///
+  /// Retorna [double.maxFinite] si la polyline está vacía.
+  double _minDistanceToPolyline(LatLng point, List<LatLng> polyline) {
+    if (polyline.isEmpty) return double.maxFinite;
+    if (polyline.length == 1) {
+      return Geolocator.distanceBetween(
+        point.latitude,
+        point.longitude,
+        polyline[0].latitude,
+        polyline[0].longitude,
+      );
+    }
+
+    double minDist = double.maxFinite;
+    for (int i = 0; i < polyline.length - 1; i++) {
+      final d = _distanceToLineSegment(point, polyline[i], polyline[i + 1]);
+      if (d < minDist) minDist = d;
+    }
+    return minDist;
+  }
+
   /// Verifica si un punto está en una polyline
   ///
   /// [point] - Punto a verificar
@@ -290,6 +347,25 @@ class NavigationTrackingService {
     }
 
     return false;
+  }
+
+  /// Retorna el punto proyectado perpendicularmente desde [point] sobre el
+  /// segmento [lineStart]→[lineEnd], clampeado a los extremos del segmento.
+  LatLng _projectOntoSegment(LatLng point, LatLng lineStart, LatLng lineEnd) {
+    final px = point.latitude;
+    final py = point.longitude;
+    final x1 = lineStart.latitude;
+    final y1 = lineStart.longitude;
+    final x2 = lineEnd.latitude;
+    final y2 = lineEnd.longitude;
+
+    final segmentLengthSq = pow(x2 - x1, 2) + pow(y2 - y1, 2);
+    if (segmentLengthSq == 0) return lineStart;
+
+    var t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / segmentLengthSq;
+    t = max(0, min(1, t));
+
+    return LatLng(x1 + t * (x2 - x1), y1 + t * (y2 - y1));
   }
 
   /// Calcula la distancia de un punto a un segmento de línea
@@ -333,6 +409,54 @@ class NavigationTrackingService {
 
     // Distancia desde el punto al punto proyectado
     return Geolocator.distanceBetween(px, py, projectedLat, projectedLng);
+  }
+
+  // ========================================
+  // SIMPLIFICACIÓN DE TRACK GPS
+  // ========================================
+
+  /// Simplifica un track GPS usando el algoritmo Ramer-Douglas-Peucker.
+  ///
+  /// Elimina puntos redundantes que no aportan información sobre la forma
+  /// del trayecto, reduciendo el volumen de datos sin perder fidelidad.
+  ///
+  /// [points] - Lista de puntos GPS acumulados durante la navegación
+  /// [epsilonMeters] - Tolerancia máxima en metros. 15m es el valor recomendado
+  ///   para motos: suficiente para capturar curvas cerradas sin guardar ruido.
+  ///
+  /// Retorna la lista simplificada. Si [points] tiene 2 o menos puntos,
+  /// los retorna sin cambios.
+  List<LatLng> simplifyTrack(List<LatLng> points, double epsilonMeters) {
+    if (points.length <= 2) return List.from(points);
+    return _rdpSimplify(points, epsilonMeters);
+  }
+
+  List<LatLng> _rdpSimplify(List<LatLng> points, double epsilon) {
+    if (points.length <= 2) return List.from(points);
+
+    // Encontrar el punto con mayor desviación perpendicular
+    // respecto a la línea recta entre el primer y último punto
+    double maxDist = 0.0;
+    int maxIdx = 0;
+
+    for (int i = 1; i < points.length - 1; i++) {
+      final d = _distanceToLineSegment(points[i], points.first, points.last);
+      if (d > maxDist) {
+        maxDist = d;
+        maxIdx = i;
+      }
+    }
+
+    // Si la desviación máxima supera epsilon, subdividir y simplificar
+    if (maxDist > epsilon) {
+      final left = _rdpSimplify(points.sublist(0, maxIdx + 1), epsilon);
+      final right = _rdpSimplify(points.sublist(maxIdx), epsilon);
+      // Combinar evitando duplicar el punto en maxIdx
+      return [...left.sublist(0, left.length - 1), ...right];
+    }
+
+    // Todos los puntos intermedios están dentro de epsilon: conservar solo extremos
+    return [points.first, points.last];
   }
 
   // ========================================

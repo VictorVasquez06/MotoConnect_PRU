@@ -102,8 +102,10 @@ class GoogleDirectionsService {
       // Construir URI
       final uri = Uri.parse(_baseUrl).replace(queryParameters: params);
 
-      // Realizar petición HTTP
-      final response = await _httpClient.get(uri);
+      // Realizar petición HTTP con timeout para evitar bloqueos indefinidos
+      final response = await _httpClient
+          .get(uri)
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         // Parsear JSON
@@ -181,19 +183,36 @@ class GoogleDirectionsService {
     return steps;
   }
 
-  /// Obtiene polyline completa de la ruta
+  /// Obtiene polyline completa de la ruta concatenando las polylines de cada step.
+  ///
+  /// Se usa la polyline por step (alta densidad de puntos) en lugar de la
+  /// overview_polyline de la ruta (simplificada, pocos puntos). Esto garantiza
+  /// que snapToPolyline proyecte la posición del usuario con precisión suficiente
+  /// para que las distancias al siguiente giro sean correctas.
   ///
   /// [directionsResponse] - Respuesta de la API
   ///
   /// Retorna:
-  /// - Lista de LatLng de la polyline completa
+  /// - Lista de LatLng de la polyline completa (alta precisión)
   List<LatLng> extractCompletePolyline(
     DirectionsResponse directionsResponse,
   ) {
     final route = directionsResponse.primaryRoute;
     if (route == null) return [];
+    final leg = route.primaryLeg;
+    if (leg == null) return [];
 
-    return decodePolyline(route.polylineEncoded);
+    final result = <LatLng>[];
+    for (final step in leg.steps) {
+      final stepPoints = decodePolyline(step.polylineEncoded);
+      if (result.isNotEmpty && stepPoints.isNotEmpty) {
+        // Omitir el primer punto del step para no duplicar el punto de unión
+        result.addAll(stepPoints.skip(1));
+      } else {
+        result.addAll(stepPoints);
+      }
+    }
+    return result;
   }
 
   // ========================================
@@ -253,45 +272,6 @@ class GoogleDirectionsService {
     return points;
   }
 
-  /// Codifica una lista de LatLng a polyline (útil para debugging)
-  ///
-  /// [points] - Lista de LatLng
-  ///
-  /// Retorna:
-  /// - String de polyline codificada
-  String encodePolyline(List<LatLng> points) {
-    if (points.isEmpty) return '';
-
-    final buffer = StringBuffer();
-    int prevLat = 0;
-    int prevLng = 0;
-
-    for (final point in points) {
-      final lat = (point.latitude * 1E5).round();
-      final lng = (point.longitude * 1E5).round();
-
-      final dLat = lat - prevLat;
-      final dLng = lng - prevLng;
-
-      _encodeValue(dLat, buffer);
-      _encodeValue(dLng, buffer);
-
-      prevLat = lat;
-      prevLng = lng;
-    }
-
-    return buffer.toString();
-  }
-
-  /// Codifica un valor individual
-  void _encodeValue(int value, StringBuffer buffer) {
-    int encoded = value < 0 ? ~(value << 1) : (value << 1);
-    while (encoded >= 0x20) {
-      buffer.writeCharCode((0x20 | (encoded & 0x1f)) + 63);
-      encoded >>= 5;
-    }
-    buffer.writeCharCode(encoded + 63);
-  }
 
   // ========================================
   // UTILIDADES

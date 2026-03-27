@@ -8,9 +8,12 @@
 library;
 
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'dart:io' show Platform;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:permission_handler/permission_handler.dart' hide ServiceStatus;
 import '../data/repositories/grupo_repository.dart';
 
 /// Configuración de tracking
@@ -59,6 +62,9 @@ class LocationTrackingService {
 
   final GrupoRepository _grupoRepository;
 
+  static const _notificationChannel =
+      MethodChannel('com.example.motoconnect/notifications');
+
   // ========================================
   // ESTADO
   // ========================================
@@ -83,6 +89,23 @@ class LocationTrackingService {
   bool _trackingActivo = false;
 
   // ========================================
+  // ESTADO DE CONECTIVIDAD
+  // ========================================
+
+  /// Contador de fallos consecutivos al enviar ubicación al servidor
+  int _fallosConsecutivos = 0;
+
+  /// Estado actual de conectividad (internet + GPS)
+  bool _conectado = true;
+
+  /// Controlador de stream de conectividad
+  final StreamController<bool> _conectadoController =
+      StreamController<bool>.broadcast();
+
+  /// Suscripción al estado del servicio GPS
+  StreamSubscription<ServiceStatus>? _gpsSubscription;
+
+  // ========================================
   // CONSTRUCTOR
   // ========================================
 
@@ -104,6 +127,9 @@ class LocationTrackingService {
 
   /// Sesión activa actual
   String? get sesionActiva => _sesionActiva;
+
+  /// Stream de estado de conectividad (internet + GPS)
+  Stream<bool> get conectadoStream => _conectadoController.stream;
 
   // ========================================
   // MÉTODOS DE PERMISOS
@@ -226,11 +252,41 @@ class LocationTrackingService {
       _sesionActiva = sesionId;
       _trackingActivo = true;
 
-      // Configurar stream de posición
-      final locationSettings = LocationSettings(
-        accuracy: _config.precision,
-        distanceFilter: _config.distanciaMinima.toInt(),
-      );
+      // Solicitar permiso de notificaciones (Android 13+)
+      // Necesario para que la notificación del foreground service sea visible
+      if (Platform.isAndroid) {
+        final notificationStatus = await Permission.notification.status;
+        if (!notificationStatus.isGranted) {
+          await Permission.notification.request();
+        }
+      }
+
+      // Configurar stream de posición con Foreground Service en Android
+      late final LocationSettings locationSettings;
+
+      if (Platform.isAndroid) {
+        locationSettings = AndroidSettings(
+          accuracy: _config.precision,
+          distanceFilter: _config.distanciaMinima.toInt(),
+          intervalDuration: Duration(seconds: _config.intervaloMinimo),
+          foregroundNotificationConfig: const ForegroundNotificationConfig(
+            notificationTitle: 'MotoConnect - Ubicación activa',
+            notificationText: 'Compartiendo ubicación en tiempo real',
+            notificationIcon: AndroidResource(
+              name: 'ic_launcher',
+              defType: 'mipmap',
+            ),
+            enableWakeLock: true,
+            setOngoing: true,
+            color: Colors.orangeAccent,
+          ),
+        );
+      } else {
+        locationSettings = LocationSettings(
+          accuracy: _config.precision,
+          distanceFilter: _config.distanciaMinima.toInt(),
+        );
+      }
 
       // Suscribirse a cambios de posición
       _posicionSubscription = Geolocator.getPositionStream(
@@ -249,6 +305,33 @@ class LocationTrackingService {
         },
         onError: (error) {
           debugPrint('Error en tracking: $error');
+          // Error en stream de posición → marcar como desconectado
+          if (_conectado) {
+            _conectado = false;
+            if (!_conectadoController.isClosed) {
+              _conectadoController.add(false);
+            }
+            debugPrint('🔴 Conexión perdida (error en stream de posición)');
+          }
+        },
+      );
+
+      // Suscribirse al estado del servicio GPS
+      _gpsSubscription = Geolocator.getServiceStatusStream().listen(
+        (ServiceStatus status) {
+          if (status == ServiceStatus.disabled && _conectado) {
+            _conectado = false;
+            if (!_conectadoController.isClosed) {
+              _conectadoController.add(false);
+            }
+            debugPrint('🔴 GPS desactivado');
+          } else if (status == ServiceStatus.enabled && !_conectado) {
+            _conectado = true;
+            if (!_conectadoController.isClosed) {
+              _conectadoController.add(true);
+            }
+            debugPrint('🟢 GPS reactivado');
+          }
         },
       );
 
@@ -261,6 +344,16 @@ class LocationTrackingService {
         await _actualizarUbicacionEnServidor(ultimaUbicacion);
       }
       // No esperar por getCurrentPosition() - el stream lo hará en background
+
+      // Reemplazar notificación de geolocator con una no-deslizable
+      if (Platform.isAndroid) {
+        await Future.delayed(const Duration(milliseconds: 500));
+        try {
+          await _notificationChannel.invokeMethod('showTrackingNotification');
+        } catch (e) {
+          debugPrint('Error al mostrar notificación persistente: $e');
+        }
+      }
     } catch (e) {
       _trackingActivo = false;
       throw Exception('Error al iniciar tracking: ${e.toString()}');
@@ -273,6 +366,19 @@ class LocationTrackingService {
     _sesionActiva = null;
     await _posicionSubscription?.cancel();
     _posicionSubscription = null;
+    await _gpsSubscription?.cancel();
+    _gpsSubscription = null;
+    _fallosConsecutivos = 0;
+    _conectado = true;
+
+    // Cancelar notificación persistente (red de seguridad)
+    if (Platform.isAndroid) {
+      try {
+        await _notificationChannel.invokeMethod('hideTrackingNotification');
+      } catch (e) {
+        debugPrint('Error al ocultar notificación persistente: $e');
+      }
+    }
   }
 
   /// Pausa el tracking temporalmente
@@ -315,9 +421,29 @@ class LocationTrackingService {
         altitud: position.altitude,
         precisionMetros: position.accuracy,
       );
+
+      // Éxito: resetear contador de fallos
+      _fallosConsecutivos = 0;
+      if (!_conectado) {
+        _conectado = true;
+        if (!_conectadoController.isClosed) {
+          _conectadoController.add(true);
+        }
+        debugPrint('🟢 Conexión restaurada (envío exitoso)');
+      }
     } catch (e) {
       debugPrint('Error al actualizar ubicación en servidor: $e');
       // No lanzar excepción para no interrumpir el tracking
+
+      // Incrementar fallos consecutivos
+      _fallosConsecutivos++;
+      if (_fallosConsecutivos >= 3 && _conectado) {
+        _conectado = false;
+        if (!_conectadoController.isClosed) {
+          _conectadoController.add(false);
+        }
+        debugPrint('🔴 Conexión perdida ($_fallosConsecutivos fallos consecutivos)');
+      }
     }
   }
 
@@ -353,5 +479,6 @@ class LocationTrackingService {
   void dispose() {
     detenerTracking();
     _ubicacionController.close();
+    _conectadoController.close();
   }
 }

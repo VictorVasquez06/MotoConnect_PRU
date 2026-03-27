@@ -23,6 +23,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   List<EventParticipantModel> _participants = [];
   bool _isLoading = true;
   bool _isLoadingParticipants = true;
+  bool _isRefreshing = false;
   EstadoAsistencia? _userAttendanceStatus;
 
   @override
@@ -30,6 +31,16 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     super.initState();
     _loadEventDetails();
     _loadParticipants();
+  }
+
+  Future<void> _onRefresh() async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+    try {
+      await Future.wait([_loadEventDetails(), _loadParticipants()]);
+    } finally {
+      _isRefreshing = false;
+    }
   }
 
   Future<void> _loadEventDetails() async {
@@ -180,7 +191,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   /// Abre la pantalla de rutas hacia una ubicación específica
-  void _openRouteToLocation(double lat, double lng, String name) {
+  void _openRouteToLocation(double lat, double lng, String? name) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -210,7 +221,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
-      body: CustomScrollView(
+      body: RefreshIndicator(
+        onRefresh: _onRefresh,
+        child: CustomScrollView(
         slivers: [
           _buildAppBar(),
           SliverToBoxAdapter(
@@ -239,6 +252,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -279,11 +293,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) {
                   return Container(
-                    color: Colors.grey[300],
-                    child: const Icon(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    child: Icon(
                       Icons.event,
                       size: 80,
-                      color: Colors.grey,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   );
                 },
@@ -358,7 +372,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 label,
                 style: TextStyle(
                   fontSize: 12,
-                  color: Colors.grey[600],
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -408,22 +422,24 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 fontWeight: FontWeight.bold,
               ),
         ),
-        const SizedBox(height: 12),
-        // Punto de Encuentro
-        _buildLocationCard(
-          icon: Icons.flag,
-          title: 'Punto de Encuentro',
-          location: _event!.puntoEncuentro,
-          latitude: _event!.puntoEncuentroLat,
-          longitude: _event!.puntoEncuentroLng,
-          onVerRuta: _event!.puntoEncuentroLat != null && _event!.puntoEncuentroLng != null
-              ? () => _openRouteToLocation(
-                    _event!.puntoEncuentroLat!,
-                    _event!.puntoEncuentroLng!,
-                    _event!.puntoEncuentro,
-                  )
-              : null,
-        ),
+        // Punto de Encuentro (opcional)
+        if (_event!.puntoEncuentro != null && _event!.puntoEncuentro!.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildLocationCard(
+            icon: Icons.flag,
+            title: 'Punto de Encuentro',
+            location: _event!.puntoEncuentro,
+            latitude: _event!.puntoEncuentroLat,
+            longitude: _event!.puntoEncuentroLng,
+            onVerRuta: _event!.puntoEncuentroLat != null && _event!.puntoEncuentroLng != null
+                ? () => _openRouteToLocation(
+                      _event!.puntoEncuentroLat!,
+                      _event!.puntoEncuentroLng!,
+                      _event!.puntoEncuentro,
+                    )
+                : null,
+          ),
+        ],
         // Destino
         if (_event!.destino != null && _event!.destino!.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -449,7 +465,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Widget _buildLocationCard({
     required IconData icon,
     required String title,
-    required String location,
+    required String? location,
     required double? latitude,
     required double? longitude,
     required VoidCallback? onVerRuta,
@@ -473,13 +489,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         title,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey[600],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        location,
+                        location ?? '',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -491,7 +507,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                           'Lat: ${latitude.toStringAsFixed(4)}, Lng: ${longitude.toStringAsFixed(4)}',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.grey[500],
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -567,8 +583,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     return ElevatedButton(
       onPressed: () => _updateAttendanceStatus(estado),
       style: ElevatedButton.styleFrom(
-        backgroundColor: isSelected ? color : Colors.grey[200],
-        foregroundColor: isSelected ? Colors.white : Colors.black87,
+        backgroundColor: isSelected ? color : Theme.of(context).colorScheme.surfaceContainerHighest,
+        foregroundColor: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
         elevation: isSelected ? 4 : 0,
         padding: const EdgeInsets.symmetric(vertical: 12),
       ),
@@ -606,7 +622,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               child: Center(
                 child: Text(
                   'Sé el primero en unirte',
-                  style: TextStyle(color: Colors.grey[600]),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -700,7 +716,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         subtitle: Text(
           participant.grupoDisplay,
           style: TextStyle(
-            color: Colors.grey[600],
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 13,
           ),
         ),

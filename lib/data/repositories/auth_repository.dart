@@ -131,6 +131,17 @@ class AuthRepository {
     }
   }
 
+  /// Actualiza la contraseña del usuario autenticado
+  ///
+  /// [newPassword] - Nueva contraseña
+  Future<void> updatePassword(String newPassword) async {
+    try {
+      await _apiService.updatePassword(newPassword);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   /// Inicia sesión con Google
   ///
   /// Retorna:

@@ -118,7 +118,7 @@ class _GruposScreenState extends State<GruposScreen> {
             Icon(
               Icons.groups_outlined,
               size: 100,
-              color: Colors.grey[400],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 24),
             Text(
@@ -129,7 +129,7 @@ class _GruposScreenState extends State<GruposScreen> {
             Text(
               'Crea un grupo o únete a uno existente',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey[600],
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
             ),
             const SizedBox(height: 32),
@@ -154,10 +154,12 @@ class _GruposScreenState extends State<GruposScreen> {
       );
     }
 
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+
     return RefreshIndicator(
       onRefresh: _cargarGrupos,
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding + 96),
         itemCount: _grupos.length,
         itemBuilder: (context, index) {
           final grupo = _grupos[index];
@@ -192,7 +194,7 @@ class _GruposScreenState extends State<GruposScreen> {
             const SizedBox(height: 4),
             Row(
               children: [
-                const Icon(Icons.vpn_key, size: 14, color: Colors.grey),
+                Icon(Icons.vpn_key, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const SizedBox(width: 4),
                 Text(
                   grupo.codigoInvitacion,
