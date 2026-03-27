@@ -466,6 +466,20 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
           _locationSubscription = null;
           _progressAnnouncementTimer?.cancel();
           _progressAnnouncementTimer = null;
+          _offRouteSince = null;
+
+          // Finalizar sesión en Supabase: actualiza estado y elimina progreso RT
+          if (state.currentSession != null) {
+            try {
+              await _endNavigationUseCase.execute(
+                sessionId: state.currentSession!.id,
+                completed: true,
+              );
+            } catch (e) {
+              debugPrint('Error al finalizar sesión tras auto-arrival: $e');
+            }
+          }
+
           emit(state.copyWith(status: NavigationStatus.completed));
         }
       }
