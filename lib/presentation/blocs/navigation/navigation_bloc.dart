@@ -306,12 +306,10 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
       final currentHeading =
           event.position.heading < 0 ? 0.0 : event.position.heading;
 
-      // Snap local a la polyline de ruta — sin coste de API.
-      // Solo aplica cuando hay ruta activa con al menos 2 puntos.
-      final polyline = state.currentSession?.completePolyline ?? const [];
-      final LatLng navigationLocation = polyline.length >= 2
-          ? _trackingService.snapToPolyline(rawLocation, polyline)
-          : rawLocation;
+      // Usar posición GPS real sin proyección a la polyline.
+      // snapToPolyline desplazaba el marcador del usuario hacia la ruta
+      // y causaba recálculos con origen incorrecto.
+      final LatLng navigationLocation = rawLocation;
 
       // ── Track GPS real: acumular posición snapped con filtro 15m ──────
       // Calculamos el segmento ANTES de agregar el punto para acumular la
