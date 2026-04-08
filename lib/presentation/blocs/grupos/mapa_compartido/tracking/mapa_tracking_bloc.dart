@@ -149,8 +149,10 @@ class MapaTrackingBloc extends Bloc<MapaTrackingEvent, MapaTrackingState> {
   //   3. Nuestra propia conexión perdida → retornar activo (stream congelado,
   //      los timestamps serían stale aunque los otros sigan activos)
   //   4. Staleness basado en ultimaActualizacion del servidor:
-  //        < 60 s  → activo
-  //        >= 60 s → sinActualizacion (quieto o retraso de red, NO perdida de conexion)
+  //        < 60 s   → activo
+  //        60–179 s → sinActualizacion (quieto o retraso de red)
+  //        >= 180 s → sinConexion (respaldo temporal: si el dispositivo no
+  //                   pudo escribir el flag, el silencio prolongado lo delata)
   // ────────────────────────────────────────────────────────────────────────
   Map<String, EstadoConexion> _calcularEstados({
     required Map<String, DateTime> timestamps,
@@ -185,7 +187,7 @@ class MapaTrackingBloc extends Bloc<MapaTrackingEvent, MapaTrackingState> {
       } else if (elapsed < 180) {
         result[p.usuarioId] = EstadoConexion.sinActualizacion;
       } else {
-        result[p.usuarioId] = EstadoConexion.sinActualizacion;
+        result[p.usuarioId] = EstadoConexion.sinConexion;
       }
     }
     return result;
